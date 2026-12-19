@@ -21,6 +21,8 @@ use crate::schema::{
     ChromatogramDescription as ChromatogramDescriptionT, ExtendedSpectrumDataT, FileDescriptionT,
     InstrumentMethodT, InstrumentModelT, Polarity, PrecursorT, SpectrumData as SpectrumDataT,
     SpectrumDescription, SpectrumMode, StatusLogCollectionT, TrailerValuesT,
+    ChromatogramCollectionT, ChromatogramRequestT, ChromatogramRequestTArgs,
+    ChromatogramTraceRequestT, ChromatogramTraceRequestTArgs, MassRangeT, ToleranceUnitsT, TraceTypeT,
 };
 
 // try_get_runtime retains a single loader for the life of the process.
@@ -1587,6 +1589,272 @@ impl ExactSizeIterator for RawFileReaderIntoIter {
     }
 }
 
+
+/// A mass tolerance for chromatogram extraction or scan averaging, passed to
+/// CommonCore as `MassOptions`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MassTolerance {
+    /// Parts per million of the target m/z
+    Ppm(f64),
+    /// Milli-mass units (0.001 Da)
+    Mmu(f64),
+    /// Daltons (CommonCore's `amu`)
+    Da(f64),
+}
+
+impl MassTolerance {
+    fn encode(&self) -> (f64, ToleranceUnitsT) {
+        match *self {
+            Self::Ppm(value) => (value, ToleranceUnitsT::Ppm),
+            Self::Mmu(value) => (value, ToleranceUnitsT::Mmu),
+            Self::Da(value) => (value, ToleranceUnitsT::Amu),
+        }
+    }
+}
+
+/// One trace of a [`ChromatogramRequest`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChromatogramTrace {
+    /// The kind of trace. Only mass spectrometer traces ([`TraceType::MassRange`]
+    /// through [`TraceType::PrecursorMass`]) are accepted.
+    pub trace_type: TraceType,
+    /// A Thermo scan filter such as `"FTMS - p ESI Full ms"`. `None` uses every scan.
+    pub filter: Option<String>,
+    /// The `(low, high)` m/z ranges a [`TraceType::MassRange`] trace sums.
+    pub mass_ranges: Vec<(f64, f64)>,
+}
+
+impl ChromatogramTrace {
+    /// A total ion current trace over the scans matching `filter`
+    pub fn tic(filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::TIC,
+            filter: filter.map(String::from),
+            mass_ranges: Vec::new(),
+        }
+    }
+
+    /// A base peak trace over the scans matching `filter`
+    pub fn base_peak(filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::BasePeak,
+            filter: filter.map(String::from),
+            mass_ranges: Vec::new(),
+        }
+    }
+
+    /// A trace of the signal between `low` and `high` m/z, widened by the request's tolerance
+    pub fn mass_range(low: f64, high: f64, filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::MassRange,
+            filter: filter.map(String::from),
+            mass_ranges: vec![(low, high)],
+        }
+    }
+
+    /// An extracted ion chromatogram at `mz`: the range `mz..=mz`, widened by the
+    /// request's tolerance
+    pub fn xic(mz: f64, filter: Option<&str>) -> Self {
+        Self::mass_range(mz, mz, filter)
+    }
+}
+
+/// A request for several chromatograms built in one pass over the scans, using
+/// CommonCore's `GetChromatogramData`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChromatogramRequest {
+    /// The traces to build, returned in this order
+    pub traces: Vec<ChromatogramTrace>,
+    /// The first and last scan numbers (1-based, inclusive). `None` covers the whole file.
+    pub scan_range: Option<(i32, i32)>,
+    /// The tolerance that widens each mass range. `None` uses the file's default.
+    pub tolerance: Option<MassTolerance>,
+    /// Whether lock mass (reference) and exception peaks count towards the traces.
+    /// Defaults to `true`, as for spectra read through [`RawFileReader`].
+    pub include_reference_peaks: bool,
+}
+
+impl ChromatogramRequest {
+    pub fn new(traces: Vec<ChromatogramTrace>) -> Self {
+        Self {
+            traces,
+            scan_range: None,
+            tolerance: None,
+            include_reference_peaks: true,
+        }
+    }
+
+    pub fn with_scan_range(mut self, first_scan: i32, last_scan: i32) -> Self {
+        self.scan_range = Some((first_scan, last_scan));
+        self
+    }
+
+    pub fn with_tolerance(mut self, tolerance: MassTolerance) -> Self {
+        self.tolerance = Some(tolerance);
+        self
+    }
+
+    pub fn with_reference_peaks(mut self, include: bool) -> Self {
+        self.include_reference_peaks = include;
+        self
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut builder = flatbuffers::FlatBufferBuilder::with_capacity(256 + 64 * self.traces.len());
+        let traces: Vec<_> = self
+            .traces
+            .iter()
+            .map(|trace| {
+                let filter = trace.filter.as_deref().map(|f| builder.create_string(f));
+                let ranges: Vec<MassRangeT> = trace
+                    .mass_ranges
+                    .iter()
+                    .map(|&(low, high)| MassRangeT::new(low, high))
+                    .collect();
+                let mass_ranges = builder.create_vector(&ranges);
+                ChromatogramTraceRequestT::create(
+                    &mut builder,
+                    &ChromatogramTraceRequestTArgs {
+                        trace_type: TraceTypeT(trace.trace_type as i16),
+                        filter,
+                        mass_ranges: Some(mass_ranges),
+                    },
+                )
+            })
+            .collect();
+        let traces = builder.create_vector(&traces);
+        let (first, last) = self.scan_range.unwrap_or((0, 0));
+        let (tolerance, tolerance_units) = match self.tolerance.map(|t| t.encode()) {
+            Some((value, units)) => (Some(value), units),
+            None => (None, ToleranceUnitsT::Ppm),
+        };
+        let request = ChromatogramRequestT::create(
+            &mut builder,
+            &ChromatogramRequestTArgs {
+                traces: Some(traces),
+                start_scan: first,
+                end_scan: last,
+                tolerance,
+                tolerance_units,
+                include_reference_peaks: self.include_reference_peaks,
+            },
+        );
+        builder.finish(request, None);
+        builder.finished_data().to_vec()
+    }
+}
+
+/// The chromatograms built for a [`ChromatogramRequest`], one per requested trace.
+pub struct Chromatograms {
+    data: RawVec<u8>,
+}
+
+impl Chromatograms {
+    /// View the underlying buffer as a `ChromatogramCollectionT`
+    pub fn view(&self) -> ChromatogramCollectionT<'_> {
+        root::<ChromatogramCollectionT>(&self.data).unwrap()
+    }
+
+    pub fn len(&self) -> usize {
+        self.view().chromatograms().map(|c| c.len()).unwrap_or_default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The chromatogram for the `index`-th requested trace
+    pub fn get(&self, index: usize) -> Option<Chromatogram<'_>> {
+        let chromatograms = self.view().chromatograms()?;
+        (index < chromatograms.len()).then(|| Chromatogram {
+            view: chromatograms.get(index),
+        })
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = Chromatogram<'_>> + '_ {
+        (0..self.len()).map(|i| self.get(i).unwrap())
+    }
+}
+
+/// One trace of [`Chromatograms`]: scan numbers, times in minutes and intensities.
+pub struct Chromatogram<'a> {
+    view: ChromatogramDescriptionT<'a>,
+}
+
+impl<'a> Chromatogram<'a> {
+    /// The raw FlatBuffer table
+    pub fn view(&self) -> ChromatogramDescriptionT<'a> {
+        self.view
+    }
+
+    pub fn trace_type(&self) -> TraceType {
+        self.view.trace_type().into()
+    }
+
+    /// The time-intensity array pair
+    pub fn data(&self) -> ChromatogramData<'a> {
+        let data = self.view.data().unwrap();
+        ChromatogramData {
+            time: data.time().unwrap(),
+            intensity: data.intensity().unwrap(),
+        }
+    }
+
+    /// The scan number of each point
+    pub fn scans(&self) -> Cow<'a, [i32]> {
+        let scans = self.view.data().unwrap().scans().unwrap();
+        #[cfg(target_endian = "big")]
+        return Cow::Owned(scans.iter().collect());
+        #[cfg(target_endian = "little")]
+        Cow::Borrowed(bytemuck::cast_slice(scans.bytes()))
+    }
+
+    /// The retention time of each point, in minutes
+    pub fn time(&self) -> Cow<'a, [f64]> {
+        self.data().time()
+    }
+
+    /// The intensity of each point. CommonCore computes these as `f64`; they are
+    /// stored as `f32`.
+    pub fn intensity(&self) -> Cow<'a, [f32]> {
+        self.data().intensity()
+    }
+
+    pub fn len(&self) -> usize {
+        self.data().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl RawFileReader {
+    /// Build several chromatograms (TIC, base peak or mass range traces, each with an
+    /// optional scan filter) in one call, using CommonCore's `GetChromatogramData`.
+    ///
+    /// Returns an error, rather than empty traces, for an invalid filter, a scan range
+    /// outside the file, a non-MS trace type, or a mass range trace without ranges.
+    pub fn chromatograms(&self, request: &ChromatogramRequest) -> io::Result<Chromatograms> {
+        self.validate_impl();
+        let request = request.encode();
+        let chromatogram_fn = export!(
+            self.context,
+            "GetChromatograms",
+            fn(*mut c_void, *const u8, i32) -> RawVec<u8>
+        );
+        let buf = chromatogram_fn(self.raw_file_reader, request.as_ptr(), request.len() as i32);
+        if buf.is_empty() {
+            return Err(io::Error::other("Reader closed during chromatogram read"));
+        }
+        let collection = root::<ChromatogramCollectionT>(&buf)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        if let Some(error) = collection.error() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, error.to_string()));
+        }
+        Ok(Chromatograms { data: buf })
+    }
+}
 
 #[cfg(test)]
 mod test {

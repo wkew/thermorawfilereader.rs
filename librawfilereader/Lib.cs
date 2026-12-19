@@ -1058,6 +1058,114 @@ namespace librawfilereader
             return builder.DataBuffer;
         }
 
+        static MassOptions ToMassOptions(double? tolerance, ToleranceUnitsT units)
+        {
+            if (!tolerance.HasValue) return null;
+            if (!(tolerance.Value >= 0)) throw new ArgumentException($"Mass tolerance must be zero or positive, got {tolerance.Value}");
+            var options = new MassOptions();
+            options.Tolerance = tolerance.Value;
+            options.ToleranceUnits = units switch
+            {
+                ToleranceUnitsT.Amu => ThermoFisher.CommonCore.Data.ToleranceUnits.amu,
+                ToleranceUnitsT.Mmu => ThermoFisher.CommonCore.Data.ToleranceUnits.mmu,
+                ToleranceUnitsT.Ppm => ThermoFisher.CommonCore.Data.ToleranceUnits.ppm,
+                _ => throw new ArgumentException($"Unknown tolerance units {units}"),
+            };
+            return options;
+        }
+
+        static IScanFilter ParseFilter(IRawDataPlus accessor, string filter)
+        {
+            var parsed = accessor.GetFilterFromString(filter);
+            if (parsed == null) throw new ArgumentException($"Invalid scan filter \"{filter}\"");
+            return parsed;
+        }
+
+        (int, int) CheckScanRange(int startScan, int endScan)
+        {
+            int first = FirstSpectrum();
+            int last = LastSpectrum();
+            int start = startScan == 0 ? first : startScan;
+            int end = endScan == 0 ? last : endScan;
+            if (start < first || end > last || start > end)
+                throw new ArgumentOutOfRangeException(nameof(startScan), $"Scan range {start}-{end} is not within {first}-{last}");
+            return (start, end);
+        }
+
+        /// <summary>
+        /// Build several chromatograms in one pass over the requested scans, with CommonCore's
+        /// <c>GetChromatogramData</c>. Each trace has its own type, optional scan filter and mass ranges.
+        /// </summary>
+        public ByteBuffer GetChromatograms(ChromatogramRequestT request)
+        {
+            var accessor = GetHandle();
+            accessor.IncludeReferenceAndExceptionData = request.IncludeReferencePeaks;
+            var (start, end) = CheckScanRange(request.StartScan, request.EndScan);
+
+            var settings = new IChromatogramSettings[request.TracesLength];
+            for (var i = 0; i < settings.Length; i++)
+            {
+                var trace = request.Traces(i).Value;
+                if (trace.TraceType < TraceTypeT.MassRange || trace.TraceType > TraceTypeT.PrecursorMass)
+                    throw new ArgumentException($"Trace {i}: {trace.TraceType} is not a mass spectrometer trace");
+                var traceSettings = new ChromatogramTraceSettings((TraceType)(int)trace.TraceType);
+                if (trace.Filter != null)
+                {
+                    ParseFilter(accessor, trace.Filter);
+                    traceSettings.Filter = trace.Filter;
+                }
+                if (trace.MassRangesLength > 0)
+                {
+                    var ranges = new ThermoFisher.CommonCore.Data.Business.Range[trace.MassRangesLength];
+                    for (var j = 0; j < ranges.Length; j++)
+                    {
+                        var range = trace.MassRanges(j).Value;
+                        if (!(range.Low <= range.High))
+                            throw new ArgumentException($"Trace {i}: mass range {range.Low}-{range.High} is empty");
+                        ranges[j] = new ThermoFisher.CommonCore.Data.Business.Range(range.Low, range.High);
+                    }
+                    traceSettings.MassRanges = ranges;
+                }
+                else if (trace.TraceType == TraceTypeT.MassRange)
+                {
+                    throw new ArgumentException($"Trace {i}: a MassRange trace needs at least one mass range");
+                }
+                settings[i] = traceSettings;
+            }
+
+            var options = ToMassOptions(request.Tolerance, request.ToleranceUnits);
+            var data = options == null
+                ? accessor.GetChromatogramData(settings, start, end)
+                : accessor.GetChromatogramData(settings, start, end, options);
+            var signals = settings.Length == 0 ? [] : ChromatogramSignal.FromChromatogramData(data);
+
+            var builder = new FlatBufferBuilder(4096);
+            var descriptions = new Offset<ChromatogramDescription>[signals.Length];
+            for (var i = 0; i < signals.Length; i++)
+            {
+                var signal = signals[i];
+                var timeOffset = ChromatogramData.CreateTimeVector(builder, signal.Times.ToArray());
+                var intensityOffset = ChromatogramData.CreateIntensityVector(builder, signal.Intensities.Select(x => (float)x).ToArray());
+                var scansOffset = ChromatogramData.CreateScansVector(builder, signal.Scans.ToArray());
+                var dataOffset = ChromatogramData.CreateChromatogramData(builder, timeOffset, intensityOffset, scansOffset);
+                descriptions[i] = ChromatogramDescription.CreateChromatogramDescription(
+                    builder, request.Traces(i).Value.TraceType, dataOffset, start, end);
+            }
+            var chromatogramsOffset = ChromatogramCollectionT.CreateChromatogramsVector(builder, descriptions);
+            var collection = ChromatogramCollectionT.CreateChromatogramCollectionT(builder, chromatogramsOffset);
+            builder.Finish(collection.Value);
+            return builder.DataBuffer;
+        }
+
+        public static ByteBuffer ErrorCollection(string message)
+        {
+            var builder = new FlatBufferBuilder(256);
+            var errorOffset = builder.CreateString(message);
+            var collection = ChromatogramCollectionT.CreateChromatogramCollectionT(builder, default, errorOffset);
+            builder.Finish(collection.Value);
+            return builder.DataBuffer;
+        }
+
         Polarity GetPolarity(IScanFilter filter)
         {
             Polarity polarity = Polarity.Positive;
@@ -2020,6 +2128,37 @@ namespace librawfilereader
             var bytes = buffer.ToSpan(buffer.Position, buffer.Length - buffer.Position);
             var size = bytes.Length;
             return MemoryToRawVec(bytes, (nuint)size);
+        }
+
+        /// <summary>
+        /// Get a `ChromatogramCollectionT` FlatBuffer message for a `ChromatogramRequestT` message.
+        /// Failures, including invalid filters and scan ranges, are reported in its `error` field.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_chromatograms")]
+        public static unsafe RawVec GetChromatograms(IntPtr handleToken, byte* requestPtr, int requestLength)
+        {
+            ByteBuffer buffer;
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                if (lease == null) return default;
+                var request = ChromatogramRequestT.GetRootAsChromatogramRequestT(
+                    new ByteBuffer(new ReadOnlySpan<byte>(requestPtr, requestLength).ToArray()));
+                buffer = lease.Reader.GetChromatograms(request);
+            }
+            catch (Exception error)
+            {
+                buffer = RawFileReader.ErrorCollection(error.Message);
+            }
+            try
+            {
+                var bytes = buffer.ToSpan(buffer.Position, buffer.Length - buffer.Position);
+                return MemoryToRawVec(bytes, (nuint)bytes.Length);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_raw_trailer_values_for")]

@@ -295,6 +295,8 @@ table SpectrumDescription {
 table ChromatogramData {
     time: [float64];
     intensity: [float32];
+    // Scan number of each point, when the producer records it
+    scans: [int32];
 }
 
 table ChromatogramDescription {
@@ -302,6 +304,44 @@ table ChromatogramDescription {
     data: ChromatogramData;
     start_index: int32;
     end_index: int32;
+}
+
+// Mirrors CommonCore's ToleranceUnits
+enum ToleranceUnitsT : uint8 {
+    Amu = 0,
+    Mmu = 1,
+    Ppm = 2
+}
+
+struct MassRangeT {
+    low: float64;
+    high: float64;
+}
+
+table ChromatogramTraceRequestT {
+    trace_type: TraceTypeT = TIC;
+    // A scan filter such as "FTMS - p ESI Full ms"; absent means every scan
+    filter: string;
+    // The m/z ranges summed by a MassRange trace
+    mass_ranges: [MassRangeT];
+}
+
+table ChromatogramRequestT {
+    traces: [ChromatogramTraceRequestT];
+    // Scan numbers; 0 means the first or last scan of the file
+    start_scan: int32;
+    end_scan: int32;
+    // Widens each mass range; absent uses the file's default
+    tolerance: float64 = null;
+    tolerance_units: ToleranceUnitsT = Ppm;
+    include_reference_peaks: bool = true;
+}
+
+table ChromatogramCollectionT {
+    // One per requested trace, in request order
+    chromatograms: [ChromatogramDescription];
+    // Set when the request failed; chromatograms is then absent
+    error: string;
 }
 
 root_type SpectrumDescription;

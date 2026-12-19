@@ -35,17 +35,27 @@ public struct ChromatogramData : IFlatbufferObject
   public ArraySegment<byte>? GetIntensityBytes() { return __p.__vector_as_arraysegment(6); }
 #endif
   public float[] GetIntensityArray() { return __p.__vector_as_array<float>(6); }
+  public int Scans(int j) { int o = __p.__offset(8); return o != 0 ? __p.bb.GetInt(__p.__vector(o) + j * 4) : (int)0; }
+  public int ScansLength { get { int o = __p.__offset(8); return o != 0 ? __p.__vector_len(o) : 0; } }
+#if ENABLE_SPAN_T
+  public Span<int> GetScansBytes() { return __p.__vector_as_span<int>(8, 4); }
+#else
+  public ArraySegment<byte>? GetScansBytes() { return __p.__vector_as_arraysegment(8); }
+#endif
+  public int[] GetScansArray() { return __p.__vector_as_array<int>(8); }
 
   public static Offset<librawfilereader.ChromatogramData> CreateChromatogramData(FlatBufferBuilder builder,
       VectorOffset timeOffset = default(VectorOffset),
-      VectorOffset intensityOffset = default(VectorOffset)) {
-    builder.StartTable(2);
+      VectorOffset intensityOffset = default(VectorOffset),
+      VectorOffset scansOffset = default(VectorOffset)) {
+    builder.StartTable(3);
+    ChromatogramData.AddScans(builder, scansOffset);
     ChromatogramData.AddIntensity(builder, intensityOffset);
     ChromatogramData.AddTime(builder, timeOffset);
     return ChromatogramData.EndChromatogramData(builder);
   }
 
-  public static void StartChromatogramData(FlatBufferBuilder builder) { builder.StartTable(2); }
+  public static void StartChromatogramData(FlatBufferBuilder builder) { builder.StartTable(3); }
   public static void AddTime(FlatBufferBuilder builder, VectorOffset timeOffset) { builder.AddOffset(0, timeOffset.Value, 0); }
   public static VectorOffset CreateTimeVector(FlatBufferBuilder builder, double[] data) { builder.StartVector(8, data.Length, 8); for (int i = data.Length - 1; i >= 0; i--) builder.AddDouble(data[i]); return builder.EndVector(); }
   public static VectorOffset CreateTimeVectorBlock(FlatBufferBuilder builder, double[] data) { builder.StartVector(8, data.Length, 8); builder.Add(data); return builder.EndVector(); }
@@ -58,6 +68,12 @@ public struct ChromatogramData : IFlatbufferObject
   public static VectorOffset CreateIntensityVectorBlock(FlatBufferBuilder builder, ArraySegment<float> data) { builder.StartVector(4, data.Count, 4); builder.Add(data); return builder.EndVector(); }
   public static VectorOffset CreateIntensityVectorBlock(FlatBufferBuilder builder, IntPtr dataPtr, int sizeInBytes) { builder.StartVector(1, sizeInBytes, 1); builder.Add<float>(dataPtr, sizeInBytes); return builder.EndVector(); }
   public static void StartIntensityVector(FlatBufferBuilder builder, int numElems) { builder.StartVector(4, numElems, 4); }
+  public static void AddScans(FlatBufferBuilder builder, VectorOffset scansOffset) { builder.AddOffset(2, scansOffset.Value, 0); }
+  public static VectorOffset CreateScansVector(FlatBufferBuilder builder, int[] data) { builder.StartVector(4, data.Length, 4); for (int i = data.Length - 1; i >= 0; i--) builder.AddInt(data[i]); return builder.EndVector(); }
+  public static VectorOffset CreateScansVectorBlock(FlatBufferBuilder builder, int[] data) { builder.StartVector(4, data.Length, 4); builder.Add(data); return builder.EndVector(); }
+  public static VectorOffset CreateScansVectorBlock(FlatBufferBuilder builder, ArraySegment<int> data) { builder.StartVector(4, data.Count, 4); builder.Add(data); return builder.EndVector(); }
+  public static VectorOffset CreateScansVectorBlock(FlatBufferBuilder builder, IntPtr dataPtr, int sizeInBytes) { builder.StartVector(1, sizeInBytes, 1); builder.Add<int>(dataPtr, sizeInBytes); return builder.EndVector(); }
+  public static void StartScansVector(FlatBufferBuilder builder, int numElems) { builder.StartVector(4, numElems, 4); }
   public static Offset<librawfilereader.ChromatogramData> EndChromatogramData(FlatBufferBuilder builder) {
     int o = builder.EndTable();
     return new Offset<librawfilereader.ChromatogramData>(o);
@@ -72,6 +88,7 @@ static public class ChromatogramDataVerify
     return verifier.VerifyTableStart(tablePos)
       && verifier.VerifyVectorOfData(tablePos, 4 /*Time*/, 8 /*double*/, false)
       && verifier.VerifyVectorOfData(tablePos, 6 /*Intensity*/, 4 /*float*/, false)
+      && verifier.VerifyVectorOfData(tablePos, 8 /*Scans*/, 4 /*int*/, false)
       && verifier.VerifyTableEnd(tablePos);
   }
 }
