@@ -23,7 +23,7 @@ use crate::schema::{
     SpectrumDescription, SpectrumMode, StatusLogCollectionT, TrailerValuesT,
     ChromatogramCollectionT, ChromatogramRequestT, ChromatogramRequestTArgs,
     ChromatogramTraceRequestT, ChromatogramTraceRequestTArgs, MassRangeT, ToleranceUnitsT, TraceTypeT,
-    AverageRequestT, AverageRequestTArgs,
+    AverageRequestT, AverageRequestTArgs, ErrorLogT,
 };
 
 // try_get_runtime retains a single loader for the life of the process.
@@ -2061,6 +2061,72 @@ impl RawFileReader {
             extended,
             scans_combined: scans_combined as usize,
         })
+    }
+}
+
+/// An entry of the instrument's error log
+#[derive(Debug, Clone, PartialEq)]
+pub struct ErrorLogEntry {
+    /// The retention time of the entry, in minutes
+    pub time: f64,
+    pub message: String,
+}
+
+impl RawFileReader {
+    /// The number of tune data records in the file
+    pub fn tune_data_count(&self) -> usize {
+        self.validate_impl();
+        let count_fn = export!(self.context, "GetTuneDataCount", fn(*mut c_void) -> i32);
+        count_fn(self.raw_file_reader).max(0) as usize
+    }
+
+    /// The `index`-th tune data record, describing how the instrument was tuned, as
+    /// label/value pairs. Labels are as stored, so section headers and trailing colons
+    /// are kept. `None` when `index` is out of range.
+    pub fn tune_data(&self, index: usize) -> Option<TrailerValues> {
+        self.validate_impl();
+        let tune_fn = export!(self.context, "GetTuneData", fn(*mut c_void, i32) -> RawVec<u8>);
+        let buf = tune_fn(self.raw_file_reader, i32::try_from(index).ok()?);
+        (!buf.is_empty() && root::<TrailerValuesT>(&buf).is_ok()).then(|| TrailerValues::new(buf))
+    }
+
+    /// The instrument's error log: the messages it recorded during the run
+    pub fn error_log(&self) -> io::Result<Vec<ErrorLogEntry>> {
+        self.validate_impl();
+        let log_fn = export!(self.context, "GetErrorLog", fn(*mut c_void) -> RawVec<u8>);
+        let buf = log_fn(self.raw_file_reader);
+        if buf.is_empty() {
+            return Err(io::Error::other("Failed to read the error log"));
+        }
+        let log = root::<ErrorLogT>(&buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        Ok(log
+            .entries()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|entry| ErrorLogEntry {
+                        time: entry.time(),
+                        message: entry.message().unwrap_or_default().to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Every field of the sample information as label/value pairs: those
+    /// [`FileDescription`] carries and also `SampleType`, `Barcode`, `BarcodeStatus`,
+    /// `CalibrationLevel`, `CalibrationFile`, `InstrumentMethodFile`,
+    /// `ProcessingMethodFile`, `RawFileName`, `Path`, `RowNumber`, `InjectionVolume`,
+    /// `SampleVolume`, `SampleWeight`, `DilutionFactor`, `IstdAmount` and each user text
+    /// column as `UserText[i]`. Numbers are formatted in the invariant culture.
+    pub fn sample_information(&self) -> io::Result<TrailerValues> {
+        self.validate_impl();
+        let info_fn = export!(self.context, "GetSampleInformation", fn(*mut c_void) -> RawVec<u8>);
+        let buf = info_fn(self.raw_file_reader);
+        if buf.is_empty() || root::<TrailerValuesT>(&buf).is_err() {
+            return Err(io::Error::other("Failed to read the sample information"));
+        }
+        Ok(TrailerValues::new(buf))
     }
 }
 

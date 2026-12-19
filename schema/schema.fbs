@@ -362,4 +362,14 @@ table AverageRequestT {
     include_reference_peaks: bool = true;
 }
 
+table ErrorLogEntryT {
+    // Retention time in minutes
+    time: float64;
+    message: string;
+}
+
+table ErrorLogT {
+    entries: [ErrorLogEntryT];
+}
+
 root_type SpectrumDescription;

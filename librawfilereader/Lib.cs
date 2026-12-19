@@ -1316,6 +1316,89 @@ namespace librawfilereader
             return builder.DataBuffer;
         }
 
+        static ByteBuffer LabelValuePairs(IList<string> labels, IList<string> values)
+        {
+            var builder = new FlatBufferBuilder(1024);
+            var offsets = new Offset<TrailerValueT>[labels.Count];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                var labelOffset = builder.CreateString(labels[i] ?? "");
+                var valueOffset = builder.CreateString(values[i] ?? "");
+                offsets[i] = TrailerValueT.CreateTrailerValueT(builder, labelOffset, valueOffset);
+            }
+            var vectorOffset = TrailerValuesT.CreateTrailersVector(builder, offsets);
+            var offset = TrailerValuesT.CreateTrailerValuesT(builder, vectorOffset);
+            builder.Finish(offset.Value);
+            return builder.DataBuffer;
+        }
+
+        public int GetTuneDataCount() => GetHandle().GetTuneDataCount();
+
+        /// <summary>
+        /// The <c>index</c>-th tune data record as label/value pairs. Labels are as stored, so section
+        /// headers and trailing colons are kept. Returns null for an index out of range.
+        /// </summary>
+        public ByteBuffer GetTuneData(int index)
+        {
+            var accessor = GetHandle();
+            if (index < 0 || index >= accessor.GetTuneDataCount()) return null;
+            var entry = accessor.GetTuneData(index);
+            return LabelValuePairs(entry.Labels, entry.Values);
+        }
+
+        public ByteBuffer GetErrorLog()
+        {
+            var accessor = GetHandle();
+            var count = accessor.RunHeaderEx.ErrorLogCount;
+            var builder = new FlatBufferBuilder(1024);
+            var offsets = new Offset<ErrorLogEntryT>[count];
+            for (var i = 0; i < count; i++)
+            {
+                var item = accessor.GetErrorLogItem(i);
+                var messageOffset = builder.CreateString(item.Message ?? "");
+                offsets[i] = ErrorLogEntryT.CreateErrorLogEntryT(builder, item.RetentionTime, messageOffset);
+            }
+            var entriesOffset = ErrorLogT.CreateEntriesVector(builder, offsets);
+            var offset = ErrorLogT.CreateErrorLogT(builder, entriesOffset);
+            builder.Finish(offset.Value);
+            return builder.DataBuffer;
+        }
+
+        /// <summary>
+        /// Every <c>SampleInformation</c> field as label/value pairs, numbers in invariant culture
+        /// and the user text columns as "UserText[i]".
+        /// </summary>
+        public ByteBuffer GetSampleInformation()
+        {
+            var info = GetHandle().SampleInformation;
+            string Number(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var pairs = new List<(string, string)>
+            {
+                ("SampleId", info.SampleId),
+                ("SampleName", info.SampleName),
+                ("Comment", info.Comment),
+                ("Vial", info.Vial),
+                ("SampleType", info.SampleType.ToString()),
+                ("Barcode", info.Barcode),
+                ("BarcodeStatus", info.BarcodeStatus.ToString()),
+                ("CalibrationLevel", info.CalibrationLevel),
+                ("CalibrationFile", info.CalibrationFile),
+                ("InstrumentMethodFile", info.InstrumentMethodFile),
+                ("ProcessingMethodFile", info.ProcessingMethodFile),
+                ("RawFileName", info.RawFileName),
+                ("Path", info.Path),
+                ("RowNumber", info.RowNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("InjectionVolume", Number(info.InjectionVolume)),
+                ("SampleVolume", Number(info.SampleVolume)),
+                ("SampleWeight", Number(info.SampleWeight)),
+                ("DilutionFactor", Number(info.DilutionFactor)),
+                ("IstdAmount", Number(info.IstdAmount)),
+            };
+            var userText = info.UserText ?? [];
+            for (var i = 0; i < userText.Length; i++) pairs.Add(($"UserText[{i}]", userText[i]));
+            return LabelValuePairs(pairs.Select(p => p.Item1).ToList(), pairs.Select(p => p.Item2).ToList());
+        }
+
         Polarity GetPolarity(IScanFilter filter)
         {
             Polarity polarity = Polarity.Positive;
@@ -2353,6 +2436,69 @@ namespace librawfilereader
             {
                 var bytes = Encoding.UTF8.GetBytes(message);
                 return BufferToRustVec(bytes, (nuint)bytes.Length);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_tune_data_count")]
+        public static unsafe int GetTuneDataCount(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? 0 : lease.Reader.GetTuneDataCount();
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Get a `TrailerValuesT` FlatBuffer message of the `index`-th tune data record. Empty when the
+        /// index is out of range or reading fails.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_tune_data")]
+        public static unsafe RawVec GetTuneData(IntPtr handleToken, int index)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                var buffer = lease?.Reader.GetTuneData(index);
+                return buffer == null ? default : ByteBufferToRawVec(buffer);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        /// <summary>Get an `ErrorLogT` FlatBuffer message. Empty when reading fails.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_error_log")]
+        public static unsafe RawVec GetErrorLog(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? default : ByteBufferToRawVec(lease.Reader.GetErrorLog());
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        /// <summary>Get a `TrailerValuesT` FlatBuffer message of the sample information. Empty when reading fails.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_sample_information")]
+        public static unsafe RawVec GetSampleInformation(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? default : ByteBufferToRawVec(lease.Reader.GetSampleInformation());
             }
             catch (Exception)
             {
