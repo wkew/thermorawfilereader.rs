@@ -23,6 +23,7 @@ use crate::schema::{
     SpectrumDescription, SpectrumMode, StatusLogCollectionT, TrailerValuesT,
     ChromatogramCollectionT, ChromatogramRequestT, ChromatogramRequestTArgs,
     ChromatogramTraceRequestT, ChromatogramTraceRequestTArgs, MassRangeT, ToleranceUnitsT, TraceTypeT,
+    AverageRequestT, AverageRequestTArgs,
 };
 
 // try_get_runtime retains a single loader for the life of the process.
@@ -1853,6 +1854,213 @@ impl RawFileReader {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, error.to_string()));
         }
         Ok(Chromatograms { data: buf })
+    }
+}
+
+/// Which scans an [`AverageRequest`] combines.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScanSelection {
+    /// These scan numbers (1-based), with CommonCore's `AverageScans`. They must all be
+    /// the same kind of scan (MS order, analyzer, polarity, profile or centroid).
+    Scans(Vec<i32>),
+    /// The scans between these scan numbers (1-based, inclusive) that match the
+    /// filter, with CommonCore's `AverageScansInScanRange`
+    ScanRange(i32, i32),
+    /// The scans between these retention times (minutes) that match the filter,
+    /// with CommonCore's `AverageScansInTimeRange`
+    TimeRange(f64, f64),
+}
+
+/// A request to average scans with CommonCore's scan averaging.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AverageRequest {
+    pub selection: ScanSelection,
+    /// The scan filter that scans in a range must match, such as `"FTMS - p ESI Full ms"`.
+    /// `None` uses the filter of the first scan in the range. Not allowed with
+    /// [`ScanSelection::Scans`].
+    pub filter: Option<String>,
+    /// The tolerance for merging peaks. `None` uses the file's default.
+    pub tolerance: Option<MassTolerance>,
+    /// Whether lock mass (reference) and exception peaks are averaged too.
+    /// Defaults to `true`, as for spectra read through [`RawFileReader`].
+    pub include_reference_peaks: bool,
+}
+
+impl AverageRequest {
+    pub fn new(selection: ScanSelection) -> Self {
+        Self {
+            selection,
+            filter: None,
+            tolerance: None,
+            include_reference_peaks: true,
+        }
+    }
+
+    /// Average these scan numbers (1-based)
+    pub fn scans(scans: Vec<i32>) -> Self {
+        Self::new(ScanSelection::Scans(scans))
+    }
+
+    /// Average the scans between these scan numbers (1-based, inclusive) that match the filter
+    pub fn scan_range(first_scan: i32, last_scan: i32) -> Self {
+        Self::new(ScanSelection::ScanRange(first_scan, last_scan))
+    }
+
+    /// Average the scans between these retention times, in minutes, that match the filter
+    pub fn time_range(start: f64, end: f64) -> Self {
+        Self::new(ScanSelection::TimeRange(start, end))
+    }
+
+    pub fn with_filter(mut self, filter: &str) -> Self {
+        self.filter = Some(filter.to_string());
+        self
+    }
+
+    pub fn with_tolerance(mut self, tolerance: MassTolerance) -> Self {
+        self.tolerance = Some(tolerance);
+        self
+    }
+
+    pub fn with_reference_peaks(mut self, include: bool) -> Self {
+        self.include_reference_peaks = include;
+        self
+    }
+
+    fn encode(&self) -> io::Result<Vec<u8>> {
+        let mut builder = flatbuffers::FlatBufferBuilder::with_capacity(256);
+        let filter = self.filter.as_deref().map(|f| builder.create_string(f));
+        let (tolerance, tolerance_units) = match self.tolerance.map(|t| t.encode()) {
+            Some((value, units)) => (Some(value), units),
+            None => (None, ToleranceUnitsT::Ppm),
+        };
+        let mut args = AverageRequestTArgs {
+            filter,
+            tolerance,
+            tolerance_units,
+            include_reference_peaks: self.include_reference_peaks,
+            ..Default::default()
+        };
+        match &self.selection {
+            ScanSelection::Scans(scans) => {
+                if scans.is_empty() {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "No scans to average"));
+                }
+                args.scans = Some(builder.create_vector(scans));
+            }
+            ScanSelection::ScanRange(first, last) => {
+                if *first == 0 || *last == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "Scan numbers start at 1",
+                    ));
+                }
+                args.start_scan = *first;
+                args.end_scan = *last;
+            }
+            ScanSelection::TimeRange(start, end) => {
+                args.start_time = Some(*start);
+                args.end_time = Some(*end);
+            }
+        }
+        let request = AverageRequestT::create(&mut builder, &args);
+        builder.finish(request, None);
+        Ok(builder.finished_data().to_vec())
+    }
+}
+
+/// The buffers the `AverageSpectra` export fills, laid out as its C# `AverageOutputs`
+#[repr(C)]
+struct AverageOutputs {
+    spectrum: RawVec<u8>,
+    centroids: RawVec<u8>,
+    extended: RawVec<u8>,
+    scans_combined: i32,
+}
+
+/// The result of CommonCore's scan averaging.
+///
+/// The spectra are the same types [`RawFileReader::get`] and
+/// [`RawFileReader::get_extended_spectrum_data`] return for a single scan. Their index,
+/// time and filter string are those CommonCore reports for the average.
+pub struct AveragedSpectrum {
+    /// The averaged spectrum (CommonCore's `SegmentedScan`): profile when the averaged
+    /// scans are profile, centroid otherwise
+    pub spectrum: RawSpectrum,
+    /// The averaged centroid stream (CommonCore's `CentroidScan`), when the scans have one
+    pub centroids: Option<RawSpectrum>,
+    /// Noise, baseline, charge and resolution for each of `centroids`
+    pub extended: Option<ExtendedSpectrumData>,
+    /// How many scans CommonCore combined (1 when a single scan matched)
+    pub scans_combined: usize,
+}
+
+impl Debug for AveragedSpectrum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AveragedSpectrum")
+            .field("spectrum", &self.spectrum)
+            .field("centroids", &self.centroids)
+            .field("extended", &self.extended.is_some())
+            .field("scans_combined", &self.scans_combined)
+            .finish()
+    }
+}
+
+impl RawFileReader {
+    /// Average scans with Thermo's own scan averaging (CommonCore's `AverageScans`,
+    /// `AverageScansInScanRange` and `AverageScansInTimeRange`), the averaging Xcalibur
+    /// and FreeStyle use. This is not an average computed in Rust: CommonCore merges
+    /// peaks within the tolerance and, for FT profile data, averages the profiles and
+    /// centroids the result.
+    ///
+    /// Returns an error for an invalid filter, scans or ranges outside the file, an
+    /// empty range, or a selection that matches no scans.
+    pub fn average_spectra(&self, request: &AverageRequest) -> io::Result<AveragedSpectrum> {
+        self.validate_impl();
+        let request = request.encode()?;
+        let average_fn = export!(
+            self.context,
+            "AverageSpectra",
+            fn(*mut c_void, *const u8, i32, *mut AverageOutputs) -> RawVec<u8>
+        );
+        let mut outputs = AverageOutputs {
+            spectrum: RawVec::from_vec(Vec::new()),
+            centroids: RawVec::from_vec(Vec::new()),
+            extended: RawVec::from_vec(Vec::new()),
+            scans_combined: 0,
+        };
+        let error = average_fn(
+            self.raw_file_reader,
+            request.as_ptr(),
+            request.len() as i32,
+            &mut outputs,
+        );
+        let AverageOutputs {
+            spectrum,
+            centroids,
+            extended,
+            scans_combined,
+        } = outputs;
+        if !error.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                String::from_utf8_lossy(&error).into_owned(),
+            ));
+        }
+        if spectrum.is_empty() {
+            return Err(io::Error::other("Reader closed during scan averaging"));
+        }
+        let spectrum = RawSpectrum::new(spectrum);
+        if !spectrum.check() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid averaged spectrum"));
+        }
+        let centroids = (!centroids.is_empty()).then(|| RawSpectrum::new(centroids));
+        let extended = (!extended.is_empty()).then(|| ExtendedSpectrumData::new(extended));
+        Ok(AveragedSpectrum {
+            spectrum,
+            centroids,
+            extended,
+            scans_combined: scans_combined as usize,
+        })
     }
 }
 

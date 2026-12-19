@@ -4919,6 +4919,239 @@ impl core::fmt::Debug for ChromatogramCollectionT<'_> {
       ds.finish()
   }
 }
+pub enum AverageRequestTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AverageRequestT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for AverageRequestT<'a> {
+  type Inner = AverageRequestT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> AverageRequestT<'a> {
+  pub const VT_SCANS: flatbuffers::VOffsetT = 4;
+  pub const VT_START_SCAN: flatbuffers::VOffsetT = 6;
+  pub const VT_END_SCAN: flatbuffers::VOffsetT = 8;
+  pub const VT_START_TIME: flatbuffers::VOffsetT = 10;
+  pub const VT_END_TIME: flatbuffers::VOffsetT = 12;
+  pub const VT_FILTER: flatbuffers::VOffsetT = 14;
+  pub const VT_TOLERANCE: flatbuffers::VOffsetT = 16;
+  pub const VT_TOLERANCE_UNITS: flatbuffers::VOffsetT = 18;
+  pub const VT_INCLUDE_REFERENCE_PEAKS: flatbuffers::VOffsetT = 20;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    AverageRequestT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AverageRequestTArgs<'args>
+  ) -> flatbuffers::WIPOffset<AverageRequestT<'bldr>> {
+    let mut builder = AverageRequestTBuilder::new(_fbb);
+    if let Some(x) = args.tolerance { builder.add_tolerance(x); }
+    if let Some(x) = args.end_time { builder.add_end_time(x); }
+    if let Some(x) = args.start_time { builder.add_start_time(x); }
+    if let Some(x) = args.filter { builder.add_filter(x); }
+    builder.add_end_scan(args.end_scan);
+    builder.add_start_scan(args.start_scan);
+    if let Some(x) = args.scans { builder.add_scans(x); }
+    builder.add_include_reference_peaks(args.include_reference_peaks);
+    builder.add_tolerance_units(args.tolerance_units);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn scans(&self) -> Option<flatbuffers::Vector<'a, i32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, i32>>>(AverageRequestT::VT_SCANS, None)}
+  }
+  #[inline]
+  pub fn start_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(AverageRequestT::VT_START_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn end_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(AverageRequestT::VT_END_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn start_time(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_START_TIME, None)}
+  }
+  #[inline]
+  pub fn end_time(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_END_TIME, None)}
+  }
+  #[inline]
+  pub fn filter(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(AverageRequestT::VT_FILTER, None)}
+  }
+  #[inline]
+  pub fn tolerance(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_TOLERANCE, None)}
+  }
+  #[inline]
+  pub fn tolerance_units(&self) -> ToleranceUnitsT {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ToleranceUnitsT>(AverageRequestT::VT_TOLERANCE_UNITS, Some(ToleranceUnitsT::Ppm)).unwrap()}
+  }
+  #[inline]
+  pub fn include_reference_peaks(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AverageRequestT::VT_INCLUDE_REFERENCE_PEAKS, Some(true)).unwrap()}
+  }
+}
+
+impl flatbuffers::Verifiable for AverageRequestT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, i32>>>("scans", Self::VT_SCANS, false)?
+     .visit_field::<i32>("start_scan", Self::VT_START_SCAN, false)?
+     .visit_field::<i32>("end_scan", Self::VT_END_SCAN, false)?
+     .visit_field::<f64>("start_time", Self::VT_START_TIME, false)?
+     .visit_field::<f64>("end_time", Self::VT_END_TIME, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("filter", Self::VT_FILTER, false)?
+     .visit_field::<f64>("tolerance", Self::VT_TOLERANCE, false)?
+     .visit_field::<ToleranceUnitsT>("tolerance_units", Self::VT_TOLERANCE_UNITS, false)?
+     .visit_field::<bool>("include_reference_peaks", Self::VT_INCLUDE_REFERENCE_PEAKS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AverageRequestTArgs<'a> {
+    pub scans: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, i32>>>,
+    pub start_scan: i32,
+    pub end_scan: i32,
+    pub start_time: Option<f64>,
+    pub end_time: Option<f64>,
+    pub filter: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub tolerance: Option<f64>,
+    pub tolerance_units: ToleranceUnitsT,
+    pub include_reference_peaks: bool,
+}
+impl<'a> Default for AverageRequestTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AverageRequestTArgs {
+      scans: None,
+      start_scan: 0,
+      end_scan: 0,
+      start_time: None,
+      end_time: None,
+      filter: None,
+      tolerance: None,
+      tolerance_units: ToleranceUnitsT::Ppm,
+      include_reference_peaks: true,
+    }
+  }
+}
+
+pub struct AverageRequestTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> AverageRequestTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_scans(&mut self, scans: flatbuffers::WIPOffset<flatbuffers::Vector<'b , i32>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(AverageRequestT::VT_SCANS, scans);
+  }
+  #[inline]
+  pub fn add_start_scan(&mut self, start_scan: i32) {
+    self.fbb_.push_slot::<i32>(AverageRequestT::VT_START_SCAN, start_scan, 0);
+  }
+  #[inline]
+  pub fn add_end_scan(&mut self, end_scan: i32) {
+    self.fbb_.push_slot::<i32>(AverageRequestT::VT_END_SCAN, end_scan, 0);
+  }
+  #[inline]
+  pub fn add_start_time(&mut self, start_time: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_START_TIME, start_time);
+  }
+  #[inline]
+  pub fn add_end_time(&mut self, end_time: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_END_TIME, end_time);
+  }
+  #[inline]
+  pub fn add_filter(&mut self, filter: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(AverageRequestT::VT_FILTER, filter);
+  }
+  #[inline]
+  pub fn add_tolerance(&mut self, tolerance: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_TOLERANCE, tolerance);
+  }
+  #[inline]
+  pub fn add_tolerance_units(&mut self, tolerance_units: ToleranceUnitsT) {
+    self.fbb_.push_slot::<ToleranceUnitsT>(AverageRequestT::VT_TOLERANCE_UNITS, tolerance_units, ToleranceUnitsT::Ppm);
+  }
+  #[inline]
+  pub fn add_include_reference_peaks(&mut self, include_reference_peaks: bool) {
+    self.fbb_.push_slot::<bool>(AverageRequestT::VT_INCLUDE_REFERENCE_PEAKS, include_reference_peaks, true);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> AverageRequestTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AverageRequestTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<AverageRequestT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for AverageRequestT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("AverageRequestT");
+      ds.field("scans", &self.scans());
+      ds.field("start_scan", &self.start_scan());
+      ds.field("end_scan", &self.end_scan());
+      ds.field("start_time", &self.start_time());
+      ds.field("end_time", &self.end_time());
+      ds.field("filter", &self.filter());
+      ds.field("tolerance", &self.tolerance());
+      ds.field("tolerance_units", &self.tolerance_units());
+      ds.field("include_reference_peaks", &self.include_reference_peaks());
+      ds.finish()
+  }
+}
 #[inline]
 /// Verifies that a buffer of bytes contains a `SpectrumDescription`
 /// and returns it.

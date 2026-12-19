@@ -344,4 +344,22 @@ table ChromatogramCollectionT {
     error: string;
 }
 
+// Selects the scans to average with CommonCore's AverageScans,
+// AverageScansInScanRange or AverageScansInTimeRange
+table AverageRequestT {
+    // Explicit scan numbers; when present, the ranges and filter must be absent
+    scans: [int32];
+    // Scan numbers; 0 means the first or last scan of the file
+    start_scan: int32;
+    end_scan: int32;
+    // Retention times in minutes; when present, used instead of the scan range
+    start_time: float64 = null;
+    end_time: float64 = null;
+    // Scans in the range must match this filter; absent means the first scan's filter
+    filter: string;
+    tolerance: float64 = null;
+    tolerance_units: ToleranceUnitsT = Ppm;
+    include_reference_peaks: bool = true;
+}
+
 root_type SpectrumDescription;
