@@ -119,6 +119,18 @@ namespace librawfilereader
         }
     }
 
+    /// <summary>
+    /// The buffers <c>Exports.AverageSpectra</c> fills, laid out as the Rust caller's struct.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AverageOutputs
+    {
+        public RawVec Spectrum;
+        public RawVec Centroids;
+        public RawVec Extended;
+        public int ScansCombined;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public unsafe struct RawVec
     {
@@ -1062,6 +1074,335 @@ namespace librawfilereader
             var description = ChromatogramDescription.EndChromatogramDescription(builder);
             builder.Finish(description.Value);
             return builder.DataBuffer;
+        }
+
+        static MassOptions ToMassOptions(double? tolerance, ToleranceUnitsT units)
+        {
+            if (!tolerance.HasValue) return null;
+            if (!(tolerance.Value >= 0)) throw new ArgumentException($"Mass tolerance must be zero or positive, got {tolerance.Value}");
+            var options = new MassOptions();
+            options.Tolerance = tolerance.Value;
+            options.ToleranceUnits = units switch
+            {
+                ToleranceUnitsT.Amu => ThermoFisher.CommonCore.Data.ToleranceUnits.amu,
+                ToleranceUnitsT.Mmu => ThermoFisher.CommonCore.Data.ToleranceUnits.mmu,
+                ToleranceUnitsT.Ppm => ThermoFisher.CommonCore.Data.ToleranceUnits.ppm,
+                _ => throw new ArgumentException($"Unknown tolerance units {units}"),
+            };
+            return options;
+        }
+
+        static IScanFilter ParseFilter(IRawDataPlus accessor, string filter)
+        {
+            var parsed = accessor.GetFilterFromString(filter);
+            if (parsed == null) throw new ArgumentException($"Invalid scan filter \"{filter}\"");
+            return parsed;
+        }
+
+        (int, int) CheckScanRange(int startScan, int endScan)
+        {
+            int first = FirstSpectrum();
+            int last = LastSpectrum();
+            int start = startScan == 0 ? first : startScan;
+            int end = endScan == 0 ? last : endScan;
+            if (start < first || end > last || start > end)
+                throw new ArgumentOutOfRangeException(nameof(startScan), $"Scan range {start}-{end} is not within {first}-{last}");
+            return (start, end);
+        }
+
+        /// <summary>
+        /// Build several chromatograms in one pass over the requested scans, with CommonCore's
+        /// <c>GetChromatogramData</c>. Each trace has its own type, optional scan filter and mass ranges.
+        /// </summary>
+        public ByteBuffer GetChromatograms(ChromatogramRequestT request)
+        {
+            var accessor = GetHandle();
+            accessor.IncludeReferenceAndExceptionData = request.IncludeReferencePeaks;
+            var (start, end) = CheckScanRange(request.StartScan, request.EndScan);
+
+            var settings = new IChromatogramSettings[request.TracesLength];
+            for (var i = 0; i < settings.Length; i++)
+            {
+                var trace = request.Traces(i).Value;
+                if (trace.TraceType < TraceTypeT.MassRange || trace.TraceType > TraceTypeT.PrecursorMass)
+                    throw new ArgumentException($"Trace {i}: {trace.TraceType} is not a mass spectrometer trace");
+                var traceSettings = new ChromatogramTraceSettings((TraceType)(int)trace.TraceType);
+                if (trace.Filter != null)
+                {
+                    ParseFilter(accessor, trace.Filter);
+                    traceSettings.Filter = trace.Filter;
+                }
+                if (trace.MassRangesLength > 0)
+                {
+                    var ranges = new ThermoFisher.CommonCore.Data.Business.Range[trace.MassRangesLength];
+                    for (var j = 0; j < ranges.Length; j++)
+                    {
+                        var range = trace.MassRanges(j).Value;
+                        if (!(range.Low <= range.High))
+                            throw new ArgumentException($"Trace {i}: mass range {range.Low}-{range.High} is empty");
+                        ranges[j] = new ThermoFisher.CommonCore.Data.Business.Range(range.Low, range.High);
+                    }
+                    traceSettings.MassRanges = ranges;
+                }
+                else if (trace.TraceType == TraceTypeT.MassRange)
+                {
+                    throw new ArgumentException($"Trace {i}: a MassRange trace needs at least one mass range");
+                }
+                settings[i] = traceSettings;
+            }
+
+            var options = ToMassOptions(request.Tolerance, request.ToleranceUnits);
+            var data = options == null
+                ? accessor.GetChromatogramData(settings, start, end)
+                : accessor.GetChromatogramData(settings, start, end, options);
+            var signals = settings.Length == 0 ? [] : ChromatogramSignal.FromChromatogramData(data);
+
+            var builder = new FlatBufferBuilder(4096);
+            var descriptions = new Offset<ChromatogramDescription>[signals.Length];
+            for (var i = 0; i < signals.Length; i++)
+            {
+                var signal = signals[i];
+                var timeOffset = ChromatogramData.CreateTimeVector(builder, signal.Times.ToArray());
+                var intensityOffset = ChromatogramData.CreateIntensityVector(builder, signal.Intensities.Select(x => (float)x).ToArray());
+                var scansOffset = ChromatogramData.CreateScansVector(builder, signal.Scans.ToArray());
+                var dataOffset = ChromatogramData.CreateChromatogramData(builder, timeOffset, intensityOffset, scansOffset);
+                descriptions[i] = ChromatogramDescription.CreateChromatogramDescription(
+                    builder, request.Traces(i).Value.TraceType, dataOffset, start, end);
+            }
+            var chromatogramsOffset = ChromatogramCollectionT.CreateChromatogramsVector(builder, descriptions);
+            var collection = ChromatogramCollectionT.CreateChromatogramCollectionT(builder, chromatogramsOffset);
+            builder.Finish(collection.Value);
+            return builder.DataBuffer;
+        }
+
+        /// <summary>The messages of an exception and its inner exceptions</summary>
+        public static string DescribeError(Exception error)
+        {
+            var messages = new List<string>();
+            for (var e = error; e != null; e = e.InnerException)
+                messages.Add(e.Message.Length == 0 ? e.GetType().Name : e.Message);
+            return string.Join(": ", messages);
+        }
+
+        public static ByteBuffer ErrorCollection(string message)
+        {
+            var builder = new FlatBufferBuilder(256);
+            var errorOffset = builder.CreateString(message);
+            var collection = ChromatogramCollectionT.CreateChromatogramCollectionT(builder, default, errorOffset);
+            builder.Finish(collection.Value);
+            return builder.DataBuffer;
+        }
+
+        /// <summary>
+        /// Average scans with CommonCore's <c>AverageScans</c>, <c>AverageScansInScanRange</c> or
+        /// <c>AverageScansInTimeRange</c>. Returns a <c>SpectrumDescription</c> message for the averaged
+        /// scan and, when it has a centroid stream, a <c>SpectrumDescription</c> message of the centroids
+        /// with an <c>ExtendedSpectrumDataT</c> message of their noise, baseline, charge and resolution.
+        /// </summary>
+        public (ByteBuffer, ByteBuffer, ByteBuffer, int) AverageSpectra(AverageRequestT request)
+        {
+            var accessor = GetHandle();
+            accessor.IncludeReferenceAndExceptionData = request.IncludeReferencePeaks;
+            var options = ToMassOptions(request.Tolerance, request.ToleranceUnits);
+            Scan scan;
+            IScanFilter filter;
+            if (request.ScansLength > 0)
+            {
+                if (request.Filter != null || request.StartScan != 0 || request.EndScan != 0 || request.StartTime.HasValue || request.EndTime.HasValue)
+                    throw new ArgumentException("A scan list cannot be combined with a filter, scan range or time range");
+                int first = FirstSpectrum();
+                int last = LastSpectrum();
+                var scans = new List<int>(request.ScansLength);
+                for (var i = 0; i < request.ScansLength; i++)
+                {
+                    var scanNumber = request.Scans(i);
+                    if (scanNumber < first || scanNumber > last)
+                        throw new ArgumentOutOfRangeException("scans", $"Scan {scanNumber} is not within {first}-{last}");
+                    scans.Add(scanNumber);
+                }
+                filter = accessor.GetFilterForScanNumber(scans[0]);
+                // CommonCore leaves the average of different kinds of scans undefined
+                foreach (var scanNumber in scans)
+                {
+                    var other = accessor.GetFilterForScanNumber(scanNumber);
+                    if (other.MSOrder != filter.MSOrder || other.MassAnalyzer != filter.MassAnalyzer
+                        || other.Polarity != filter.Polarity || other.ScanData != filter.ScanData)
+                        throw new ArgumentException($"Scan {scanNumber} ({other.ToString()}) is not the same kind of scan as scan {scans[0]} ({filter.ToString()})");
+                }
+                scan = ScanAverager(accessor).AverageScans(scans, options, false);
+            }
+            else if (request.StartTime.HasValue || request.EndTime.HasValue)
+            {
+                if (!request.StartTime.HasValue || !request.EndTime.HasValue)
+                    throw new ArgumentException("A time range needs a start and an end time");
+                var startTime = request.StartTime.Value;
+                var endTime = request.EndTime.Value;
+                if (!(startTime <= endTime))
+                    throw new ArgumentOutOfRangeException("startTime", $"Time range {startTime}-{endTime} is empty");
+                filter = request.Filter != null
+                    ? ParseFilter(accessor, request.Filter)
+                    : accessor.GetFilterForScanNumber(accessor.ScanNumberFromRetentionTime(startTime));
+                scan = ScanAverager(accessor).AverageScansInTimeRange(startTime, endTime, filter, options);
+            }
+            else
+            {
+                var (start, end) = CheckScanRange(request.StartScan, request.EndScan);
+                filter = request.Filter != null ? ParseFilter(accessor, request.Filter) : accessor.GetFilterForScanNumber(start);
+                scan = ScanAverager(accessor).AverageScansInScanRange(start, end, filter, options);
+            }
+            if (scan == null)
+                throw new InvalidOperationException("No scans matched the request");
+
+            var segments = scan.SegmentedScan;
+            var mode = scan.ScanStatistics.IsCentroidScan ? SpectrumMode.Centroid : SpectrumMode.Profile;
+            var spectrum = AveragedDescription(scan, filter, segments.Positions, segments.Intensities, mode);
+            ByteBuffer centroids = null;
+            ByteBuffer extended = null;
+            if (scan.HasCentroidStream)
+            {
+                var stream = scan.CentroidScan;
+                centroids = AveragedDescription(scan, filter, stream.Masses, stream.Intensities, SpectrumMode.Centroid);
+                extended = CentroidExtendedData(stream);
+            }
+            // CommonCore reports 0 when a single scan is returned as it is
+            return (spectrum, centroids, extended, Math.Max(scan.ScansCombined, 1));
+        }
+
+        // CommonCore's Extensions.AverageScans* get this averager from ScanAveragerFactory, which
+        // loads BackgroundSubtraction by path into the default load context. The shim runs in its
+        // own load context, so the types do not match there; create it from the referenced
+        // assembly instead. With no FtAverageOptions, the two are the same averager.
+        static IScanAveragePlus ScanAverager(IRawDataPlus accessor) =>
+            ThermoFisher.CommonCore.BackgroundSubtraction.ScanAveragerPlus.FromFile(accessor);
+
+        ByteBuffer AveragedDescription(Scan scan, IScanFilter filter, double[] mz, double[] intensity, SpectrumMode mode)
+        {
+            mz ??= [];
+            intensity ??= [];
+            var builder = new FlatBufferBuilder(mz.Length * 12 + 1024);
+            var mzOffset = SpectrumData.CreateMzVectorBlock(builder, mz);
+            var intensityOffset = SpectrumData.CreateIntensityVectorBlock(builder, Array.ConvertAll(intensity, x => (float)x));
+            var dataOffset = SpectrumData.CreateSpectrumData(builder, mzOffset, intensityOffset);
+            var filterStringOffset = builder.CreateString(filter.ToString());
+
+            SpectrumDescription.StartSpectrumDescription(builder);
+            SpectrumDescription.AddData(builder, dataOffset);
+            SpectrumDescription.AddIndex(builder, scan.ScanStatistics.ScanNumber - 1);
+            SpectrumDescription.AddMsLevel(builder, (byte)MSLevelFromFilter(filter));
+            SpectrumDescription.AddPolarity(builder, GetPolarity(filter));
+            SpectrumDescription.AddMode(builder, mode);
+            SpectrumDescription.AddTime(builder, scan.ScanStatistics.StartTime);
+            SpectrumDescription.AddFilterString(builder, filterStringOffset);
+            SpectrumDescription.AddMsOrder(builder, (MSOrder)filter.MSOrder);
+            SpectrumDescription.AddScanMode(builder, (ScanMode)(byte)filter.ScanMode);
+            var description = SpectrumDescription.EndSpectrumDescription(builder);
+            builder.Finish(description.Value);
+            return builder.DataBuffer;
+        }
+
+        static ByteBuffer CentroidExtendedData(CentroidStream stream)
+        {
+            var builder = new FlatBufferBuilder(stream.Length * 24 + 256);
+            VectorOffset? Floats(double[] values, Func<FlatBufferBuilder, float[], VectorOffset> create) =>
+                values == null ? null : create(builder, Array.ConvertAll(values, x => (float)x));
+            var mass = stream.Masses == null ? (VectorOffset?)null : ExtendedSpectrumDataT.CreateMassVectorBlock(builder, stream.Masses);
+            var noise = Floats(stream.Noises, ExtendedSpectrumDataT.CreateNoiseVectorBlock);
+            var baseline = Floats(stream.Baselines, ExtendedSpectrumDataT.CreateBaselineVectorBlock);
+            var charge = Floats(stream.Charges, ExtendedSpectrumDataT.CreateChargeVectorBlock);
+            var resolution = Floats(stream.Resolutions, ExtendedSpectrumDataT.CreateResolutionVectorBlock);
+
+            ExtendedSpectrumDataT.StartExtendedSpectrumDataT(builder);
+            if (mass.HasValue) ExtendedSpectrumDataT.AddMass(builder, mass.Value);
+            if (noise.HasValue) ExtendedSpectrumDataT.AddNoise(builder, noise.Value);
+            if (baseline.HasValue) ExtendedSpectrumDataT.AddBaseline(builder, baseline.Value);
+            if (charge.HasValue) ExtendedSpectrumDataT.AddCharge(builder, charge.Value);
+            if (resolution.HasValue) ExtendedSpectrumDataT.AddResolution(builder, resolution.Value);
+            var offset = ExtendedSpectrumDataT.EndExtendedSpectrumDataT(builder);
+            builder.Finish(offset.Value);
+            return builder.DataBuffer;
+        }
+
+        static ByteBuffer LabelValuePairs(IList<string> labels, IList<string> values)
+        {
+            var builder = new FlatBufferBuilder(1024);
+            var offsets = new Offset<TrailerValueT>[labels.Count];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                var labelOffset = builder.CreateString(labels[i] ?? "");
+                var valueOffset = builder.CreateString(values[i] ?? "");
+                offsets[i] = TrailerValueT.CreateTrailerValueT(builder, labelOffset, valueOffset);
+            }
+            var vectorOffset = TrailerValuesT.CreateTrailersVector(builder, offsets);
+            var offset = TrailerValuesT.CreateTrailerValuesT(builder, vectorOffset);
+            builder.Finish(offset.Value);
+            return builder.DataBuffer;
+        }
+
+        public int GetTuneDataCount() => GetHandle().GetTuneDataCount();
+
+        /// <summary>
+        /// The <c>index</c>-th tune data record as label/value pairs. Labels are as stored, so section
+        /// headers and trailing colons are kept. Returns null for an index out of range.
+        /// </summary>
+        public ByteBuffer GetTuneData(int index)
+        {
+            var accessor = GetHandle();
+            if (index < 0 || index >= accessor.GetTuneDataCount()) return null;
+            var entry = accessor.GetTuneData(index);
+            return LabelValuePairs(entry.Labels, entry.Values);
+        }
+
+        public ByteBuffer GetErrorLog()
+        {
+            var accessor = GetHandle();
+            var count = accessor.RunHeaderEx.ErrorLogCount;
+            var builder = new FlatBufferBuilder(1024);
+            var offsets = new Offset<ErrorLogEntryT>[count];
+            for (var i = 0; i < count; i++)
+            {
+                var item = accessor.GetErrorLogItem(i);
+                var messageOffset = builder.CreateString(item.Message ?? "");
+                offsets[i] = ErrorLogEntryT.CreateErrorLogEntryT(builder, item.RetentionTime, messageOffset);
+            }
+            var entriesOffset = ErrorLogT.CreateEntriesVector(builder, offsets);
+            var offset = ErrorLogT.CreateErrorLogT(builder, entriesOffset);
+            builder.Finish(offset.Value);
+            return builder.DataBuffer;
+        }
+
+        /// <summary>
+        /// Every <c>SampleInformation</c> field as label/value pairs, numbers in invariant culture
+        /// and the user text columns as "UserText[i]".
+        /// </summary>
+        public ByteBuffer GetSampleInformation()
+        {
+            var info = GetHandle().SampleInformation;
+            string Number(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var pairs = new List<(string, string)>
+            {
+                ("SampleId", info.SampleId),
+                ("SampleName", info.SampleName),
+                ("Comment", info.Comment),
+                ("Vial", info.Vial),
+                ("SampleType", info.SampleType.ToString()),
+                ("Barcode", info.Barcode),
+                ("BarcodeStatus", info.BarcodeStatus.ToString()),
+                ("CalibrationLevel", info.CalibrationLevel),
+                ("CalibrationFile", info.CalibrationFile),
+                ("InstrumentMethodFile", info.InstrumentMethodFile),
+                ("ProcessingMethodFile", info.ProcessingMethodFile),
+                ("RawFileName", info.RawFileName),
+                ("Path", info.Path),
+                ("RowNumber", info.RowNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("InjectionVolume", Number(info.InjectionVolume)),
+                ("SampleVolume", Number(info.SampleVolume)),
+                ("SampleWeight", Number(info.SampleWeight)),
+                ("DilutionFactor", Number(info.DilutionFactor)),
+                ("IstdAmount", Number(info.IstdAmount)),
+            };
+            var userText = info.UserText ?? [];
+            for (var i = 0; i < userText.Length; i++) pairs.Add(($"UserText[{i}]", userText[i]));
+            return LabelValuePairs(pairs.Select(p => p.Item1).ToList(), pairs.Select(p => p.Item2).ToList());
         }
 
         Polarity GetPolarity(IScanFilter filter)
@@ -2102,6 +2443,149 @@ namespace librawfilereader
                 var size = bytes.Length;
                 return MemoryToRawVec(bytes, (nuint)size);
             }, default);
+        }
+
+        /// <summary>
+        /// Get a `ChromatogramCollectionT` FlatBuffer message for a `ChromatogramRequestT` message.
+        /// Failures, including invalid filters and scan ranges, are reported in its `error` field.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_chromatograms")]
+        public static unsafe RawVec GetChromatograms(IntPtr handleToken, byte* requestPtr, int requestLength)
+        {
+            ByteBuffer buffer;
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                if (lease == null) return default;
+                var request = ChromatogramRequestT.GetRootAsChromatogramRequestT(
+                    new ByteBuffer(new ReadOnlySpan<byte>(requestPtr, requestLength).ToArray()));
+                buffer = lease.Reader.GetChromatograms(request);
+            }
+            catch (Exception error)
+            {
+                buffer = RawFileReader.ErrorCollection(RawFileReader.DescribeError(error));
+            }
+            try
+            {
+                var bytes = buffer.ToSpan(buffer.Position, buffer.Length - buffer.Position);
+                return MemoryToRawVec(bytes, (nuint)bytes.Length);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        private static RawVec ByteBufferToRawVec(ByteBuffer buffer)
+        {
+            var bytes = buffer.ToSpan(buffer.Position, buffer.Length - buffer.Position);
+            return MemoryToRawVec(bytes, (nuint)bytes.Length);
+        }
+
+        /// <summary>
+        /// Average the scans an `AverageRequestT` message selects. Writes a `SpectrumDescription` message
+        /// to `outputs->Spectrum` and, when the average has a centroid stream, a `SpectrumDescription`
+        /// message of the centroids to `outputs->Centroids` and an `ExtendedSpectrumDataT` message to
+        /// `outputs->Extended`.
+        /// </summary>
+        /// <returns>Empty on success, or the UTF-8 error message</returns>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_average_spectra")]
+        public static unsafe RawVec AverageSpectra(
+            IntPtr handleToken,
+            byte* requestPtr,
+            int requestLength,
+            AverageOutputs* outputs)
+        {
+            string message;
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                if (lease == null) return default;
+                var request = AverageRequestT.GetRootAsAverageRequestT(
+                    new ByteBuffer(new ReadOnlySpan<byte>(requestPtr, requestLength).ToArray()));
+                var (spectrum, centroids, extended, combined) = lease.Reader.AverageSpectra(request);
+                outputs->Spectrum = ByteBufferToRawVec(spectrum);
+                if (centroids != null) outputs->Centroids = ByteBufferToRawVec(centroids);
+                if (extended != null) outputs->Extended = ByteBufferToRawVec(extended);
+                outputs->ScansCombined = combined;
+                return default;
+            }
+            catch (Exception error)
+            {
+                message = RawFileReader.DescribeError(error);
+            }
+            try
+            {
+                var bytes = Encoding.UTF8.GetBytes(message);
+                return BufferToRustVec(bytes, (nuint)bytes.Length);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_tune_data_count")]
+        public static unsafe int GetTuneDataCount(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? 0 : lease.Reader.GetTuneDataCount();
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Get a `TrailerValuesT` FlatBuffer message of the `index`-th tune data record. Empty when the
+        /// index is out of range or reading fails.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_tune_data")]
+        public static unsafe RawVec GetTuneData(IntPtr handleToken, int index)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                var buffer = lease?.Reader.GetTuneData(index);
+                return buffer == null ? default : ByteBufferToRawVec(buffer);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        /// <summary>Get an `ErrorLogT` FlatBuffer message. Empty when reading fails.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_error_log")]
+        public static unsafe RawVec GetErrorLog(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? default : ByteBufferToRawVec(lease.Reader.GetErrorLog());
+            }
+            catch (Exception)
+            {
+                return default;
+            }
+        }
+
+        /// <summary>Get a `TrailerValuesT` FlatBuffer message of the sample information. Empty when reading fails.</summary>
+        [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_sample_information")]
+        public static unsafe RawVec GetSampleInformation(IntPtr handleToken)
+        {
+            try
+            {
+                using var lease = ReaderLease.Acquire(handleToken);
+                return lease == null ? default : ByteBufferToRawVec(lease.Reader.GetSampleInformation());
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "rawfilereader_get_raw_trailer_values_for")]

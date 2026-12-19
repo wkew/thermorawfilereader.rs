@@ -1107,6 +1107,95 @@ impl<'a> flatbuffers::Verifiable for TraceTypeT {
 }
 
 impl flatbuffers::SimpleToVerifyInSlice for TraceTypeT {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_TOLERANCE_UNITS_T: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_TOLERANCE_UNITS_T: u8 = 2;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_TOLERANCE_UNITS_T: [ToleranceUnitsT; 3] = [
+  ToleranceUnitsT::Amu,
+  ToleranceUnitsT::Mmu,
+  ToleranceUnitsT::Ppm,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct ToleranceUnitsT(pub u8);
+#[allow(non_upper_case_globals)]
+impl ToleranceUnitsT {
+  pub const Amu: Self = Self(0);
+  pub const Mmu: Self = Self(1);
+  pub const Ppm: Self = Self(2);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Amu,
+    Self::Mmu,
+    Self::Ppm,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Amu => Some("Amu"),
+      Self::Mmu => Some("Mmu"),
+      Self::Ppm => Some("Ppm"),
+      _ => None,
+    }
+  }
+}
+impl core::fmt::Debug for ToleranceUnitsT {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for ToleranceUnitsT {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+    Self(b)
+  }
+}
+
+impl flatbuffers::Push for ToleranceUnitsT {
+    type Output = ToleranceUnitsT;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        flatbuffers::emplace_scalar::<u8>(dst, self.0);
+    }
+}
+
+impl flatbuffers::EndianScalar for ToleranceUnitsT {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> flatbuffers::Verifiable for ToleranceUnitsT {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for ToleranceUnitsT {}
 // struct InstrumentConfigurationT, aligned to 1
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq)]
@@ -1549,6 +1638,134 @@ impl<'a> ActivationT {
         &x_le as *const _ as *const u8,
         self.0[16..].as_mut_ptr(),
         core::mem::size_of::<<bool as EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+}
+
+// struct MassRangeT, aligned to 8
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct MassRangeT(pub [u8; 16]);
+impl Default for MassRangeT {
+  fn default() -> Self {
+    Self([0; 16])
+  }
+}
+impl core::fmt::Debug for MassRangeT {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    f.debug_struct("MassRangeT")
+      .field("low", &self.low())
+      .field("high", &self.high())
+      .finish()
+  }
+}
+
+impl flatbuffers::SimpleToVerifyInSlice for MassRangeT {}
+impl<'a> flatbuffers::Follow<'a> for MassRangeT {
+  type Inner = &'a MassRangeT;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    <&'a MassRangeT>::follow(buf, loc)
+  }
+}
+impl<'a> flatbuffers::Follow<'a> for &'a MassRangeT {
+  type Inner = &'a MassRangeT;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    flatbuffers::follow_cast_ref::<MassRangeT>(buf, loc)
+  }
+}
+impl<'b> flatbuffers::Push for MassRangeT {
+    type Output = MassRangeT;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        let src = ::core::slice::from_raw_parts(self as *const MassRangeT as *const u8, <Self as flatbuffers::Push>::size());
+        dst.copy_from_slice(src);
+    }
+    #[inline]
+    fn alignment() -> flatbuffers::PushAlignment {
+        flatbuffers::PushAlignment::new(8)
+    }
+}
+
+impl<'a> flatbuffers::Verifiable for MassRangeT {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.in_buffer::<Self>(pos)
+  }
+}
+
+impl<'a> MassRangeT {
+  #[allow(clippy::too_many_arguments)]
+  pub fn new(
+    low: f64,
+    high: f64,
+  ) -> Self {
+    let mut s = Self([0; 16]);
+    s.set_low(low);
+    s.set_high(high);
+    s
+  }
+
+  pub fn low(&self) -> f64 {
+    let mut mem = core::mem::MaybeUninit::<<f64 as EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    EndianScalar::from_little_endian(unsafe {
+      core::ptr::copy_nonoverlapping(
+        self.0[0..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        core::mem::size_of::<<f64 as EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_low(&mut self, x: f64) {
+    let x_le = x.to_little_endian();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[0..].as_mut_ptr(),
+        core::mem::size_of::<<f64 as EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn high(&self) -> f64 {
+    let mut mem = core::mem::MaybeUninit::<<f64 as EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    EndianScalar::from_little_endian(unsafe {
+      core::ptr::copy_nonoverlapping(
+        self.0[8..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        core::mem::size_of::<<f64 as EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_high(&mut self, x: f64) {
+    let x_le = x.to_little_endian();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[8..].as_mut_ptr(),
+        core::mem::size_of::<<f64 as EndianScalar>::Scalar>(),
       );
     }
   }
@@ -4031,6 +4248,7 @@ impl<'a> flatbuffers::Follow<'a> for ChromatogramData<'a> {
 impl<'a> ChromatogramData<'a> {
   pub const VT_TIME: flatbuffers::VOffsetT = 4;
   pub const VT_INTENSITY: flatbuffers::VOffsetT = 6;
+  pub const VT_SCANS: flatbuffers::VOffsetT = 8;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -4042,6 +4260,7 @@ impl<'a> ChromatogramData<'a> {
     args: &'args ChromatogramDataArgs<'args>
   ) -> flatbuffers::WIPOffset<ChromatogramData<'bldr>> {
     let mut builder = ChromatogramDataBuilder::new(_fbb);
+    if let Some(x) = args.scans { builder.add_scans(x); }
     if let Some(x) = args.intensity { builder.add_intensity(x); }
     if let Some(x) = args.time { builder.add_time(x); }
     builder.finish()
@@ -4062,6 +4281,13 @@ impl<'a> ChromatogramData<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, f32>>>(ChromatogramData::VT_INTENSITY, None)}
   }
+  #[inline]
+  pub fn scans(&self) -> Option<flatbuffers::Vector<'a, i32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, i32>>>(ChromatogramData::VT_SCANS, None)}
+  }
 }
 
 impl flatbuffers::Verifiable for ChromatogramData<'_> {
@@ -4073,6 +4299,7 @@ impl flatbuffers::Verifiable for ChromatogramData<'_> {
     v.visit_table(pos)?
      .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, f64>>>("time", Self::VT_TIME, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, f32>>>("intensity", Self::VT_INTENSITY, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, i32>>>("scans", Self::VT_SCANS, false)?
      .finish();
     Ok(())
   }
@@ -4080,6 +4307,7 @@ impl flatbuffers::Verifiable for ChromatogramData<'_> {
 pub struct ChromatogramDataArgs<'a> {
     pub time: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, f64>>>,
     pub intensity: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, f32>>>,
+    pub scans: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, i32>>>,
 }
 impl<'a> Default for ChromatogramDataArgs<'a> {
   #[inline]
@@ -4087,6 +4315,7 @@ impl<'a> Default for ChromatogramDataArgs<'a> {
     ChromatogramDataArgs {
       time: None,
       intensity: None,
+      scans: None,
     }
   }
 }
@@ -4103,6 +4332,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ChromatogramDataBuilder<'a, 'b,
   #[inline]
   pub fn add_intensity(&mut self, intensity: flatbuffers::WIPOffset<flatbuffers::Vector<'b , f32>>) {
     self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramData::VT_INTENSITY, intensity);
+  }
+  #[inline]
+  pub fn add_scans(&mut self, scans: flatbuffers::WIPOffset<flatbuffers::Vector<'b , i32>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramData::VT_SCANS, scans);
   }
   #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ChromatogramDataBuilder<'a, 'b, A> {
@@ -4124,6 +4357,7 @@ impl core::fmt::Debug for ChromatogramData<'_> {
     let mut ds = f.debug_struct("ChromatogramData");
       ds.field("time", &self.time());
       ds.field("intensity", &self.intensity());
+      ds.field("scans", &self.scans());
       ds.finish()
   }
 }
@@ -4272,6 +4506,877 @@ impl core::fmt::Debug for ChromatogramDescription<'_> {
       ds.field("data", &self.data());
       ds.field("start_index", &self.start_index());
       ds.field("end_index", &self.end_index());
+      ds.finish()
+  }
+}
+pub enum ChromatogramTraceRequestTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ChromatogramTraceRequestT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ChromatogramTraceRequestT<'a> {
+  type Inner = ChromatogramTraceRequestT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> ChromatogramTraceRequestT<'a> {
+  pub const VT_TRACE_TYPE: flatbuffers::VOffsetT = 4;
+  pub const VT_FILTER: flatbuffers::VOffsetT = 6;
+  pub const VT_MASS_RANGES: flatbuffers::VOffsetT = 8;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ChromatogramTraceRequestT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ChromatogramTraceRequestTArgs<'args>
+  ) -> flatbuffers::WIPOffset<ChromatogramTraceRequestT<'bldr>> {
+    let mut builder = ChromatogramTraceRequestTBuilder::new(_fbb);
+    if let Some(x) = args.mass_ranges { builder.add_mass_ranges(x); }
+    if let Some(x) = args.filter { builder.add_filter(x); }
+    builder.add_trace_type(args.trace_type);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn trace_type(&self) -> TraceTypeT {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<TraceTypeT>(ChromatogramTraceRequestT::VT_TRACE_TYPE, Some(TraceTypeT::TIC)).unwrap()}
+  }
+  #[inline]
+  pub fn filter(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(ChromatogramTraceRequestT::VT_FILTER, None)}
+  }
+  #[inline]
+  pub fn mass_ranges(&self) -> Option<flatbuffers::Vector<'a, MassRangeT>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, MassRangeT>>>(ChromatogramTraceRequestT::VT_MASS_RANGES, None)}
+  }
+}
+
+impl flatbuffers::Verifiable for ChromatogramTraceRequestT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<TraceTypeT>("trace_type", Self::VT_TRACE_TYPE, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("filter", Self::VT_FILTER, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, MassRangeT>>>("mass_ranges", Self::VT_MASS_RANGES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ChromatogramTraceRequestTArgs<'a> {
+    pub trace_type: TraceTypeT,
+    pub filter: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub mass_ranges: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, MassRangeT>>>,
+}
+impl<'a> Default for ChromatogramTraceRequestTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ChromatogramTraceRequestTArgs {
+      trace_type: TraceTypeT::TIC,
+      filter: None,
+      mass_ranges: None,
+    }
+  }
+}
+
+pub struct ChromatogramTraceRequestTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ChromatogramTraceRequestTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_trace_type(&mut self, trace_type: TraceTypeT) {
+    self.fbb_.push_slot::<TraceTypeT>(ChromatogramTraceRequestT::VT_TRACE_TYPE, trace_type, TraceTypeT::TIC);
+  }
+  #[inline]
+  pub fn add_filter(&mut self, filter: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramTraceRequestT::VT_FILTER, filter);
+  }
+  #[inline]
+  pub fn add_mass_ranges(&mut self, mass_ranges: flatbuffers::WIPOffset<flatbuffers::Vector<'b , MassRangeT>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramTraceRequestT::VT_MASS_RANGES, mass_ranges);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ChromatogramTraceRequestTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ChromatogramTraceRequestTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ChromatogramTraceRequestT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ChromatogramTraceRequestT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ChromatogramTraceRequestT");
+      ds.field("trace_type", &self.trace_type());
+      ds.field("filter", &self.filter());
+      ds.field("mass_ranges", &self.mass_ranges());
+      ds.finish()
+  }
+}
+pub enum ChromatogramRequestTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ChromatogramRequestT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ChromatogramRequestT<'a> {
+  type Inner = ChromatogramRequestT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> ChromatogramRequestT<'a> {
+  pub const VT_TRACES: flatbuffers::VOffsetT = 4;
+  pub const VT_START_SCAN: flatbuffers::VOffsetT = 6;
+  pub const VT_END_SCAN: flatbuffers::VOffsetT = 8;
+  pub const VT_TOLERANCE: flatbuffers::VOffsetT = 10;
+  pub const VT_TOLERANCE_UNITS: flatbuffers::VOffsetT = 12;
+  pub const VT_INCLUDE_REFERENCE_PEAKS: flatbuffers::VOffsetT = 14;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ChromatogramRequestT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ChromatogramRequestTArgs<'args>
+  ) -> flatbuffers::WIPOffset<ChromatogramRequestT<'bldr>> {
+    let mut builder = ChromatogramRequestTBuilder::new(_fbb);
+    if let Some(x) = args.tolerance { builder.add_tolerance(x); }
+    builder.add_end_scan(args.end_scan);
+    builder.add_start_scan(args.start_scan);
+    if let Some(x) = args.traces { builder.add_traces(x); }
+    builder.add_include_reference_peaks(args.include_reference_peaks);
+    builder.add_tolerance_units(args.tolerance_units);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn traces(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramTraceRequestT<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramTraceRequestT>>>>(ChromatogramRequestT::VT_TRACES, None)}
+  }
+  #[inline]
+  pub fn start_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(ChromatogramRequestT::VT_START_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn end_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(ChromatogramRequestT::VT_END_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn tolerance(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(ChromatogramRequestT::VT_TOLERANCE, None)}
+  }
+  #[inline]
+  pub fn tolerance_units(&self) -> ToleranceUnitsT {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ToleranceUnitsT>(ChromatogramRequestT::VT_TOLERANCE_UNITS, Some(ToleranceUnitsT::Ppm)).unwrap()}
+  }
+  #[inline]
+  pub fn include_reference_peaks(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ChromatogramRequestT::VT_INCLUDE_REFERENCE_PEAKS, Some(true)).unwrap()}
+  }
+}
+
+impl flatbuffers::Verifiable for ChromatogramRequestT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<ChromatogramTraceRequestT>>>>("traces", Self::VT_TRACES, false)?
+     .visit_field::<i32>("start_scan", Self::VT_START_SCAN, false)?
+     .visit_field::<i32>("end_scan", Self::VT_END_SCAN, false)?
+     .visit_field::<f64>("tolerance", Self::VT_TOLERANCE, false)?
+     .visit_field::<ToleranceUnitsT>("tolerance_units", Self::VT_TOLERANCE_UNITS, false)?
+     .visit_field::<bool>("include_reference_peaks", Self::VT_INCLUDE_REFERENCE_PEAKS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ChromatogramRequestTArgs<'a> {
+    pub traces: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramTraceRequestT<'a>>>>>,
+    pub start_scan: i32,
+    pub end_scan: i32,
+    pub tolerance: Option<f64>,
+    pub tolerance_units: ToleranceUnitsT,
+    pub include_reference_peaks: bool,
+}
+impl<'a> Default for ChromatogramRequestTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ChromatogramRequestTArgs {
+      traces: None,
+      start_scan: 0,
+      end_scan: 0,
+      tolerance: None,
+      tolerance_units: ToleranceUnitsT::Ppm,
+      include_reference_peaks: true,
+    }
+  }
+}
+
+pub struct ChromatogramRequestTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ChromatogramRequestTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_traces(&mut self, traces: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<ChromatogramTraceRequestT<'b >>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramRequestT::VT_TRACES, traces);
+  }
+  #[inline]
+  pub fn add_start_scan(&mut self, start_scan: i32) {
+    self.fbb_.push_slot::<i32>(ChromatogramRequestT::VT_START_SCAN, start_scan, 0);
+  }
+  #[inline]
+  pub fn add_end_scan(&mut self, end_scan: i32) {
+    self.fbb_.push_slot::<i32>(ChromatogramRequestT::VT_END_SCAN, end_scan, 0);
+  }
+  #[inline]
+  pub fn add_tolerance(&mut self, tolerance: f64) {
+    self.fbb_.push_slot_always::<f64>(ChromatogramRequestT::VT_TOLERANCE, tolerance);
+  }
+  #[inline]
+  pub fn add_tolerance_units(&mut self, tolerance_units: ToleranceUnitsT) {
+    self.fbb_.push_slot::<ToleranceUnitsT>(ChromatogramRequestT::VT_TOLERANCE_UNITS, tolerance_units, ToleranceUnitsT::Ppm);
+  }
+  #[inline]
+  pub fn add_include_reference_peaks(&mut self, include_reference_peaks: bool) {
+    self.fbb_.push_slot::<bool>(ChromatogramRequestT::VT_INCLUDE_REFERENCE_PEAKS, include_reference_peaks, true);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ChromatogramRequestTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ChromatogramRequestTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ChromatogramRequestT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ChromatogramRequestT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ChromatogramRequestT");
+      ds.field("traces", &self.traces());
+      ds.field("start_scan", &self.start_scan());
+      ds.field("end_scan", &self.end_scan());
+      ds.field("tolerance", &self.tolerance());
+      ds.field("tolerance_units", &self.tolerance_units());
+      ds.field("include_reference_peaks", &self.include_reference_peaks());
+      ds.finish()
+  }
+}
+pub enum ChromatogramCollectionTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ChromatogramCollectionT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ChromatogramCollectionT<'a> {
+  type Inner = ChromatogramCollectionT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> ChromatogramCollectionT<'a> {
+  pub const VT_CHROMATOGRAMS: flatbuffers::VOffsetT = 4;
+  pub const VT_ERROR: flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ChromatogramCollectionT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ChromatogramCollectionTArgs<'args>
+  ) -> flatbuffers::WIPOffset<ChromatogramCollectionT<'bldr>> {
+    let mut builder = ChromatogramCollectionTBuilder::new(_fbb);
+    if let Some(x) = args.error { builder.add_error(x); }
+    if let Some(x) = args.chromatograms { builder.add_chromatograms(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn chromatograms(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramDescription<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramDescription>>>>(ChromatogramCollectionT::VT_CHROMATOGRAMS, None)}
+  }
+  #[inline]
+  pub fn error(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(ChromatogramCollectionT::VT_ERROR, None)}
+  }
+}
+
+impl flatbuffers::Verifiable for ChromatogramCollectionT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<ChromatogramDescription>>>>("chromatograms", Self::VT_CHROMATOGRAMS, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("error", Self::VT_ERROR, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ChromatogramCollectionTArgs<'a> {
+    pub chromatograms: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ChromatogramDescription<'a>>>>>,
+    pub error: Option<flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for ChromatogramCollectionTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ChromatogramCollectionTArgs {
+      chromatograms: None,
+      error: None,
+    }
+  }
+}
+
+pub struct ChromatogramCollectionTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ChromatogramCollectionTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_chromatograms(&mut self, chromatograms: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<ChromatogramDescription<'b >>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramCollectionT::VT_CHROMATOGRAMS, chromatograms);
+  }
+  #[inline]
+  pub fn add_error(&mut self, error: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ChromatogramCollectionT::VT_ERROR, error);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ChromatogramCollectionTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ChromatogramCollectionTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ChromatogramCollectionT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ChromatogramCollectionT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ChromatogramCollectionT");
+      ds.field("chromatograms", &self.chromatograms());
+      ds.field("error", &self.error());
+      ds.finish()
+  }
+}
+pub enum AverageRequestTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AverageRequestT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for AverageRequestT<'a> {
+  type Inner = AverageRequestT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> AverageRequestT<'a> {
+  pub const VT_SCANS: flatbuffers::VOffsetT = 4;
+  pub const VT_START_SCAN: flatbuffers::VOffsetT = 6;
+  pub const VT_END_SCAN: flatbuffers::VOffsetT = 8;
+  pub const VT_START_TIME: flatbuffers::VOffsetT = 10;
+  pub const VT_END_TIME: flatbuffers::VOffsetT = 12;
+  pub const VT_FILTER: flatbuffers::VOffsetT = 14;
+  pub const VT_TOLERANCE: flatbuffers::VOffsetT = 16;
+  pub const VT_TOLERANCE_UNITS: flatbuffers::VOffsetT = 18;
+  pub const VT_INCLUDE_REFERENCE_PEAKS: flatbuffers::VOffsetT = 20;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    AverageRequestT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AverageRequestTArgs<'args>
+  ) -> flatbuffers::WIPOffset<AverageRequestT<'bldr>> {
+    let mut builder = AverageRequestTBuilder::new(_fbb);
+    if let Some(x) = args.tolerance { builder.add_tolerance(x); }
+    if let Some(x) = args.end_time { builder.add_end_time(x); }
+    if let Some(x) = args.start_time { builder.add_start_time(x); }
+    if let Some(x) = args.filter { builder.add_filter(x); }
+    builder.add_end_scan(args.end_scan);
+    builder.add_start_scan(args.start_scan);
+    if let Some(x) = args.scans { builder.add_scans(x); }
+    builder.add_include_reference_peaks(args.include_reference_peaks);
+    builder.add_tolerance_units(args.tolerance_units);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn scans(&self) -> Option<flatbuffers::Vector<'a, i32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, i32>>>(AverageRequestT::VT_SCANS, None)}
+  }
+  #[inline]
+  pub fn start_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(AverageRequestT::VT_START_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn end_scan(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(AverageRequestT::VT_END_SCAN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn start_time(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_START_TIME, None)}
+  }
+  #[inline]
+  pub fn end_time(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_END_TIME, None)}
+  }
+  #[inline]
+  pub fn filter(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(AverageRequestT::VT_FILTER, None)}
+  }
+  #[inline]
+  pub fn tolerance(&self) -> Option<f64> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(AverageRequestT::VT_TOLERANCE, None)}
+  }
+  #[inline]
+  pub fn tolerance_units(&self) -> ToleranceUnitsT {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ToleranceUnitsT>(AverageRequestT::VT_TOLERANCE_UNITS, Some(ToleranceUnitsT::Ppm)).unwrap()}
+  }
+  #[inline]
+  pub fn include_reference_peaks(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AverageRequestT::VT_INCLUDE_REFERENCE_PEAKS, Some(true)).unwrap()}
+  }
+}
+
+impl flatbuffers::Verifiable for AverageRequestT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, i32>>>("scans", Self::VT_SCANS, false)?
+     .visit_field::<i32>("start_scan", Self::VT_START_SCAN, false)?
+     .visit_field::<i32>("end_scan", Self::VT_END_SCAN, false)?
+     .visit_field::<f64>("start_time", Self::VT_START_TIME, false)?
+     .visit_field::<f64>("end_time", Self::VT_END_TIME, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("filter", Self::VT_FILTER, false)?
+     .visit_field::<f64>("tolerance", Self::VT_TOLERANCE, false)?
+     .visit_field::<ToleranceUnitsT>("tolerance_units", Self::VT_TOLERANCE_UNITS, false)?
+     .visit_field::<bool>("include_reference_peaks", Self::VT_INCLUDE_REFERENCE_PEAKS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AverageRequestTArgs<'a> {
+    pub scans: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, i32>>>,
+    pub start_scan: i32,
+    pub end_scan: i32,
+    pub start_time: Option<f64>,
+    pub end_time: Option<f64>,
+    pub filter: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub tolerance: Option<f64>,
+    pub tolerance_units: ToleranceUnitsT,
+    pub include_reference_peaks: bool,
+}
+impl<'a> Default for AverageRequestTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AverageRequestTArgs {
+      scans: None,
+      start_scan: 0,
+      end_scan: 0,
+      start_time: None,
+      end_time: None,
+      filter: None,
+      tolerance: None,
+      tolerance_units: ToleranceUnitsT::Ppm,
+      include_reference_peaks: true,
+    }
+  }
+}
+
+pub struct AverageRequestTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> AverageRequestTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_scans(&mut self, scans: flatbuffers::WIPOffset<flatbuffers::Vector<'b , i32>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(AverageRequestT::VT_SCANS, scans);
+  }
+  #[inline]
+  pub fn add_start_scan(&mut self, start_scan: i32) {
+    self.fbb_.push_slot::<i32>(AverageRequestT::VT_START_SCAN, start_scan, 0);
+  }
+  #[inline]
+  pub fn add_end_scan(&mut self, end_scan: i32) {
+    self.fbb_.push_slot::<i32>(AverageRequestT::VT_END_SCAN, end_scan, 0);
+  }
+  #[inline]
+  pub fn add_start_time(&mut self, start_time: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_START_TIME, start_time);
+  }
+  #[inline]
+  pub fn add_end_time(&mut self, end_time: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_END_TIME, end_time);
+  }
+  #[inline]
+  pub fn add_filter(&mut self, filter: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(AverageRequestT::VT_FILTER, filter);
+  }
+  #[inline]
+  pub fn add_tolerance(&mut self, tolerance: f64) {
+    self.fbb_.push_slot_always::<f64>(AverageRequestT::VT_TOLERANCE, tolerance);
+  }
+  #[inline]
+  pub fn add_tolerance_units(&mut self, tolerance_units: ToleranceUnitsT) {
+    self.fbb_.push_slot::<ToleranceUnitsT>(AverageRequestT::VT_TOLERANCE_UNITS, tolerance_units, ToleranceUnitsT::Ppm);
+  }
+  #[inline]
+  pub fn add_include_reference_peaks(&mut self, include_reference_peaks: bool) {
+    self.fbb_.push_slot::<bool>(AverageRequestT::VT_INCLUDE_REFERENCE_PEAKS, include_reference_peaks, true);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> AverageRequestTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AverageRequestTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<AverageRequestT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for AverageRequestT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("AverageRequestT");
+      ds.field("scans", &self.scans());
+      ds.field("start_scan", &self.start_scan());
+      ds.field("end_scan", &self.end_scan());
+      ds.field("start_time", &self.start_time());
+      ds.field("end_time", &self.end_time());
+      ds.field("filter", &self.filter());
+      ds.field("tolerance", &self.tolerance());
+      ds.field("tolerance_units", &self.tolerance_units());
+      ds.field("include_reference_peaks", &self.include_reference_peaks());
+      ds.finish()
+  }
+}
+pub enum ErrorLogEntryTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ErrorLogEntryT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ErrorLogEntryT<'a> {
+  type Inner = ErrorLogEntryT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> ErrorLogEntryT<'a> {
+  pub const VT_TIME: flatbuffers::VOffsetT = 4;
+  pub const VT_MESSAGE: flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ErrorLogEntryT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ErrorLogEntryTArgs<'args>
+  ) -> flatbuffers::WIPOffset<ErrorLogEntryT<'bldr>> {
+    let mut builder = ErrorLogEntryTBuilder::new(_fbb);
+    builder.add_time(args.time);
+    if let Some(x) = args.message { builder.add_message(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn time(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(ErrorLogEntryT::VT_TIME, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn message(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(ErrorLogEntryT::VT_MESSAGE, None)}
+  }
+}
+
+impl flatbuffers::Verifiable for ErrorLogEntryT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<f64>("time", Self::VT_TIME, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("message", Self::VT_MESSAGE, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ErrorLogEntryTArgs<'a> {
+    pub time: f64,
+    pub message: Option<flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for ErrorLogEntryTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ErrorLogEntryTArgs {
+      time: 0.0,
+      message: None,
+    }
+  }
+}
+
+pub struct ErrorLogEntryTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ErrorLogEntryTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_time(&mut self, time: f64) {
+    self.fbb_.push_slot::<f64>(ErrorLogEntryT::VT_TIME, time, 0.0);
+  }
+  #[inline]
+  pub fn add_message(&mut self, message: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ErrorLogEntryT::VT_MESSAGE, message);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ErrorLogEntryTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ErrorLogEntryTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ErrorLogEntryT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ErrorLogEntryT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ErrorLogEntryT");
+      ds.field("time", &self.time());
+      ds.field("message", &self.message());
+      ds.finish()
+  }
+}
+pub enum ErrorLogTOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ErrorLogT<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for ErrorLogT<'a> {
+  type Inner = ErrorLogT<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: flatbuffers::Table::new(buf, loc) }
+  }
+}
+
+impl<'a> ErrorLogT<'a> {
+  pub const VT_ENTRIES: flatbuffers::VOffsetT = 4;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    ErrorLogT { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ErrorLogTArgs<'args>
+  ) -> flatbuffers::WIPOffset<ErrorLogT<'bldr>> {
+    let mut builder = ErrorLogTBuilder::new(_fbb);
+    if let Some(x) = args.entries { builder.add_entries(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn entries(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ErrorLogEntryT<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ErrorLogEntryT>>>>(ErrorLogT::VT_ENTRIES, None)}
+  }
+}
+
+impl flatbuffers::Verifiable for ErrorLogT<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<ErrorLogEntryT>>>>("entries", Self::VT_ENTRIES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ErrorLogTArgs<'a> {
+    pub entries: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<ErrorLogEntryT<'a>>>>>,
+}
+impl<'a> Default for ErrorLogTArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ErrorLogTArgs {
+      entries: None,
+    }
+  }
+}
+
+pub struct ErrorLogTBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ErrorLogTBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_entries(&mut self, entries: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<ErrorLogEntryT<'b >>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ErrorLogT::VT_ENTRIES, entries);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ErrorLogTBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ErrorLogTBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<ErrorLogT<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for ErrorLogT<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("ErrorLogT");
+      ds.field("entries", &self.entries());
       ds.finish()
   }
 }

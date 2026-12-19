@@ -21,6 +21,9 @@ use crate::schema::{
     ChromatogramDescription as ChromatogramDescriptionT, ExtendedSpectrumDataT, FileDescriptionT,
     InstrumentMethodT, InstrumentModelT, Polarity, PrecursorT, SpectrumData as SpectrumDataT,
     SpectrumDescription, SpectrumMode, StatusLogCollectionT, TrailerValuesT,
+    ChromatogramCollectionT, ChromatogramRequestT, ChromatogramRequestTArgs,
+    ChromatogramTraceRequestT, ChromatogramTraceRequestTArgs, MassRangeT, ToleranceUnitsT, TraceTypeT,
+    AverageRequestT, AverageRequestTArgs, ErrorLogT,
 };
 
 // try_get_runtime retains a single loader for the life of the process.
@@ -1593,6 +1596,545 @@ impl ExactSizeIterator for RawFileReaderIntoIter {
     }
 }
 
+
+/// A mass tolerance for chromatogram extraction or scan averaging, passed to
+/// CommonCore as `MassOptions`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MassTolerance {
+    /// Parts per million of the target m/z
+    Ppm(f64),
+    /// Milli-mass units (0.001 Da)
+    Mmu(f64),
+    /// Daltons (CommonCore's `amu`)
+    Da(f64),
+}
+
+impl MassTolerance {
+    fn encode(&self) -> (f64, ToleranceUnitsT) {
+        match *self {
+            Self::Ppm(value) => (value, ToleranceUnitsT::Ppm),
+            Self::Mmu(value) => (value, ToleranceUnitsT::Mmu),
+            Self::Da(value) => (value, ToleranceUnitsT::Amu),
+        }
+    }
+}
+
+/// One trace of a [`ChromatogramRequest`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChromatogramTrace {
+    /// The kind of trace. Only mass spectrometer traces ([`TraceType::MassRange`]
+    /// through [`TraceType::PrecursorMass`]) are accepted.
+    pub trace_type: TraceType,
+    /// A Thermo scan filter such as `"FTMS - p ESI Full ms"`. `None` uses every scan.
+    pub filter: Option<String>,
+    /// The `(low, high)` m/z ranges a [`TraceType::MassRange`] trace sums.
+    pub mass_ranges: Vec<(f64, f64)>,
+}
+
+impl ChromatogramTrace {
+    /// A total ion current trace over the scans matching `filter`
+    pub fn tic(filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::TIC,
+            filter: filter.map(String::from),
+            mass_ranges: Vec::new(),
+        }
+    }
+
+    /// A base peak trace over the scans matching `filter`
+    pub fn base_peak(filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::BasePeak,
+            filter: filter.map(String::from),
+            mass_ranges: Vec::new(),
+        }
+    }
+
+    /// A trace of the signal between `low` and `high` m/z, widened by the request's tolerance
+    pub fn mass_range(low: f64, high: f64, filter: Option<&str>) -> Self {
+        Self {
+            trace_type: TraceType::MassRange,
+            filter: filter.map(String::from),
+            mass_ranges: vec![(low, high)],
+        }
+    }
+
+    /// An extracted ion chromatogram at `mz`: the range `mz..=mz`, widened by the
+    /// request's tolerance
+    pub fn xic(mz: f64, filter: Option<&str>) -> Self {
+        Self::mass_range(mz, mz, filter)
+    }
+}
+
+/// A request for several chromatograms built in one pass over the scans, using
+/// CommonCore's `GetChromatogramData`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChromatogramRequest {
+    /// The traces to build, returned in this order
+    pub traces: Vec<ChromatogramTrace>,
+    /// The first and last scan numbers (1-based, inclusive). `None` covers the whole file.
+    pub scan_range: Option<(i32, i32)>,
+    /// The tolerance that widens each mass range. `None` uses the file's default.
+    pub tolerance: Option<MassTolerance>,
+    /// Whether lock mass (reference) and exception peaks count towards the traces.
+    /// Defaults to `true`, as for spectra read through [`RawFileReader`].
+    pub include_reference_peaks: bool,
+}
+
+impl ChromatogramRequest {
+    pub fn new(traces: Vec<ChromatogramTrace>) -> Self {
+        Self {
+            traces,
+            scan_range: None,
+            tolerance: None,
+            include_reference_peaks: true,
+        }
+    }
+
+    pub fn with_scan_range(mut self, first_scan: i32, last_scan: i32) -> Self {
+        self.scan_range = Some((first_scan, last_scan));
+        self
+    }
+
+    pub fn with_tolerance(mut self, tolerance: MassTolerance) -> Self {
+        self.tolerance = Some(tolerance);
+        self
+    }
+
+    pub fn with_reference_peaks(mut self, include: bool) -> Self {
+        self.include_reference_peaks = include;
+        self
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut builder = flatbuffers::FlatBufferBuilder::with_capacity(256 + 64 * self.traces.len());
+        let traces: Vec<_> = self
+            .traces
+            .iter()
+            .map(|trace| {
+                let filter = trace.filter.as_deref().map(|f| builder.create_string(f));
+                let ranges: Vec<MassRangeT> = trace
+                    .mass_ranges
+                    .iter()
+                    .map(|&(low, high)| MassRangeT::new(low, high))
+                    .collect();
+                let mass_ranges = builder.create_vector(&ranges);
+                ChromatogramTraceRequestT::create(
+                    &mut builder,
+                    &ChromatogramTraceRequestTArgs {
+                        trace_type: TraceTypeT(trace.trace_type as i16),
+                        filter,
+                        mass_ranges: Some(mass_ranges),
+                    },
+                )
+            })
+            .collect();
+        let traces = builder.create_vector(&traces);
+        let (first, last) = self.scan_range.unwrap_or((0, 0));
+        let (tolerance, tolerance_units) = match self.tolerance.map(|t| t.encode()) {
+            Some((value, units)) => (Some(value), units),
+            None => (None, ToleranceUnitsT::Ppm),
+        };
+        let request = ChromatogramRequestT::create(
+            &mut builder,
+            &ChromatogramRequestTArgs {
+                traces: Some(traces),
+                start_scan: first,
+                end_scan: last,
+                tolerance,
+                tolerance_units,
+                include_reference_peaks: self.include_reference_peaks,
+            },
+        );
+        builder.finish(request, None);
+        builder.finished_data().to_vec()
+    }
+}
+
+/// The chromatograms built for a [`ChromatogramRequest`], one per requested trace.
+pub struct Chromatograms {
+    data: RawVec<u8>,
+}
+
+impl Chromatograms {
+    /// View the underlying buffer as a `ChromatogramCollectionT`
+    pub fn view(&self) -> ChromatogramCollectionT<'_> {
+        root::<ChromatogramCollectionT>(&self.data).unwrap()
+    }
+
+    pub fn len(&self) -> usize {
+        self.view().chromatograms().map(|c| c.len()).unwrap_or_default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The chromatogram for the `index`-th requested trace
+    pub fn get(&self, index: usize) -> Option<Chromatogram<'_>> {
+        let chromatograms = self.view().chromatograms()?;
+        (index < chromatograms.len()).then(|| Chromatogram {
+            view: chromatograms.get(index),
+        })
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = Chromatogram<'_>> + '_ {
+        (0..self.len()).map(|i| self.get(i).unwrap())
+    }
+}
+
+/// One trace of [`Chromatograms`]: scan numbers, times in minutes and intensities.
+pub struct Chromatogram<'a> {
+    view: ChromatogramDescriptionT<'a>,
+}
+
+impl<'a> Chromatogram<'a> {
+    /// The raw FlatBuffer table
+    pub fn view(&self) -> ChromatogramDescriptionT<'a> {
+        self.view
+    }
+
+    pub fn trace_type(&self) -> TraceType {
+        self.view.trace_type().into()
+    }
+
+    /// The time-intensity array pair
+    pub fn data(&self) -> ChromatogramData<'a> {
+        let data = self.view.data().unwrap();
+        ChromatogramData {
+            time: data.time().unwrap(),
+            intensity: data.intensity().unwrap(),
+        }
+    }
+
+    /// The scan number of each point
+    pub fn scans(&self) -> Cow<'a, [i32]> {
+        let scans = self.view.data().unwrap().scans().unwrap();
+        #[cfg(target_endian = "big")]
+        return Cow::Owned(scans.iter().collect());
+        #[cfg(target_endian = "little")]
+        Cow::Borrowed(bytemuck::cast_slice(scans.bytes()))
+    }
+
+    /// The retention time of each point, in minutes
+    pub fn time(&self) -> Cow<'a, [f64]> {
+        self.data().time()
+    }
+
+    /// The intensity of each point. CommonCore computes these as `f64`; they are
+    /// stored as `f32`.
+    pub fn intensity(&self) -> Cow<'a, [f32]> {
+        self.data().intensity()
+    }
+
+    pub fn len(&self) -> usize {
+        self.data().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl RawFileReader {
+    /// Build several chromatograms (TIC, base peak or mass range traces, each with an
+    /// optional scan filter) in one call, using CommonCore's `GetChromatogramData`.
+    ///
+    /// Returns an error, rather than empty traces, for an invalid filter, a scan range
+    /// outside the file, a non-MS trace type, or a mass range trace without ranges.
+    pub fn chromatograms(&self, request: &ChromatogramRequest) -> io::Result<Chromatograms> {
+        self.validate_impl();
+        let request = request.encode();
+        let chromatogram_fn = export!(
+            self.context,
+            "GetChromatograms",
+            fn(*mut c_void, *const u8, i32) -> RawVec<u8>
+        );
+        let buf = chromatogram_fn(self.raw_file_reader, request.as_ptr(), request.len() as i32);
+        if buf.is_empty() {
+            return Err(io::Error::other("Reader closed during chromatogram read"));
+        }
+        let collection = root::<ChromatogramCollectionT>(&buf)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        if let Some(error) = collection.error() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, error.to_string()));
+        }
+        Ok(Chromatograms { data: buf })
+    }
+}
+
+/// Which scans an [`AverageRequest`] combines.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScanSelection {
+    /// These scan numbers (1-based), with CommonCore's `AverageScans`. They must all be
+    /// the same kind of scan (MS order, analyzer, polarity, profile or centroid).
+    Scans(Vec<i32>),
+    /// The scans between these scan numbers (1-based, inclusive) that match the
+    /// filter, with CommonCore's `AverageScansInScanRange`
+    ScanRange(i32, i32),
+    /// The scans between these retention times (minutes) that match the filter,
+    /// with CommonCore's `AverageScansInTimeRange`
+    TimeRange(f64, f64),
+}
+
+/// A request to average scans with CommonCore's scan averaging.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AverageRequest {
+    pub selection: ScanSelection,
+    /// The scan filter that scans in a range must match, such as `"FTMS - p ESI Full ms"`.
+    /// `None` uses the filter of the first scan in the range. Not allowed with
+    /// [`ScanSelection::Scans`].
+    pub filter: Option<String>,
+    /// The tolerance for merging peaks. `None` uses the file's default.
+    pub tolerance: Option<MassTolerance>,
+    /// Whether lock mass (reference) and exception peaks are averaged too.
+    /// Defaults to `true`, as for spectra read through [`RawFileReader`].
+    pub include_reference_peaks: bool,
+}
+
+impl AverageRequest {
+    pub fn new(selection: ScanSelection) -> Self {
+        Self {
+            selection,
+            filter: None,
+            tolerance: None,
+            include_reference_peaks: true,
+        }
+    }
+
+    /// Average these scan numbers (1-based)
+    pub fn scans(scans: Vec<i32>) -> Self {
+        Self::new(ScanSelection::Scans(scans))
+    }
+
+    /// Average the scans between these scan numbers (1-based, inclusive) that match the filter
+    pub fn scan_range(first_scan: i32, last_scan: i32) -> Self {
+        Self::new(ScanSelection::ScanRange(first_scan, last_scan))
+    }
+
+    /// Average the scans between these retention times, in minutes, that match the filter
+    pub fn time_range(start: f64, end: f64) -> Self {
+        Self::new(ScanSelection::TimeRange(start, end))
+    }
+
+    pub fn with_filter(mut self, filter: &str) -> Self {
+        self.filter = Some(filter.to_string());
+        self
+    }
+
+    pub fn with_tolerance(mut self, tolerance: MassTolerance) -> Self {
+        self.tolerance = Some(tolerance);
+        self
+    }
+
+    pub fn with_reference_peaks(mut self, include: bool) -> Self {
+        self.include_reference_peaks = include;
+        self
+    }
+
+    fn encode(&self) -> io::Result<Vec<u8>> {
+        let mut builder = flatbuffers::FlatBufferBuilder::with_capacity(256);
+        let filter = self.filter.as_deref().map(|f| builder.create_string(f));
+        let (tolerance, tolerance_units) = match self.tolerance.map(|t| t.encode()) {
+            Some((value, units)) => (Some(value), units),
+            None => (None, ToleranceUnitsT::Ppm),
+        };
+        let mut args = AverageRequestTArgs {
+            filter,
+            tolerance,
+            tolerance_units,
+            include_reference_peaks: self.include_reference_peaks,
+            ..Default::default()
+        };
+        match &self.selection {
+            ScanSelection::Scans(scans) => {
+                if scans.is_empty() {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "No scans to average"));
+                }
+                args.scans = Some(builder.create_vector(scans));
+            }
+            ScanSelection::ScanRange(first, last) => {
+                if *first == 0 || *last == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "Scan numbers start at 1",
+                    ));
+                }
+                args.start_scan = *first;
+                args.end_scan = *last;
+            }
+            ScanSelection::TimeRange(start, end) => {
+                args.start_time = Some(*start);
+                args.end_time = Some(*end);
+            }
+        }
+        let request = AverageRequestT::create(&mut builder, &args);
+        builder.finish(request, None);
+        Ok(builder.finished_data().to_vec())
+    }
+}
+
+/// The buffers the `AverageSpectra` export fills, laid out as its C# `AverageOutputs`
+#[repr(C)]
+struct AverageOutputs {
+    spectrum: RawVec<u8>,
+    centroids: RawVec<u8>,
+    extended: RawVec<u8>,
+    scans_combined: i32,
+}
+
+/// The result of CommonCore's scan averaging.
+///
+/// The spectra are the same types [`RawFileReader::get`] and
+/// [`RawFileReader::get_extended_spectrum_data`] return for a single scan. Their index,
+/// time and filter string are those CommonCore reports for the average.
+pub struct AveragedSpectrum {
+    /// The averaged spectrum (CommonCore's `SegmentedScan`): profile when the averaged
+    /// scans are profile, centroid otherwise
+    pub spectrum: RawSpectrum,
+    /// The averaged centroid stream (CommonCore's `CentroidScan`), when the scans have one
+    pub centroids: Option<RawSpectrum>,
+    /// Noise, baseline, charge and resolution for each of `centroids`
+    pub extended: Option<ExtendedSpectrumData>,
+    /// How many scans CommonCore combined (1 when a single scan matched)
+    pub scans_combined: usize,
+}
+
+impl Debug for AveragedSpectrum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AveragedSpectrum")
+            .field("spectrum", &self.spectrum)
+            .field("centroids", &self.centroids)
+            .field("extended", &self.extended.is_some())
+            .field("scans_combined", &self.scans_combined)
+            .finish()
+    }
+}
+
+impl RawFileReader {
+    /// Average scans with Thermo's own scan averaging (CommonCore's `AverageScans`,
+    /// `AverageScansInScanRange` and `AverageScansInTimeRange`), the averaging Xcalibur
+    /// and FreeStyle use. This is not an average computed in Rust: CommonCore merges
+    /// peaks within the tolerance and, for FT profile data, averages the profiles and
+    /// centroids the result.
+    ///
+    /// Returns an error for an invalid filter, scans or ranges outside the file, an
+    /// empty range, or a selection that matches no scans.
+    pub fn average_spectra(&self, request: &AverageRequest) -> io::Result<AveragedSpectrum> {
+        self.validate_impl();
+        let request = request.encode()?;
+        let average_fn = export!(
+            self.context,
+            "AverageSpectra",
+            fn(*mut c_void, *const u8, i32, *mut AverageOutputs) -> RawVec<u8>
+        );
+        let mut outputs = AverageOutputs {
+            spectrum: RawVec::from_vec(Vec::new()),
+            centroids: RawVec::from_vec(Vec::new()),
+            extended: RawVec::from_vec(Vec::new()),
+            scans_combined: 0,
+        };
+        let error = average_fn(
+            self.raw_file_reader,
+            request.as_ptr(),
+            request.len() as i32,
+            &mut outputs,
+        );
+        let AverageOutputs {
+            spectrum,
+            centroids,
+            extended,
+            scans_combined,
+        } = outputs;
+        if !error.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                String::from_utf8_lossy(&error).into_owned(),
+            ));
+        }
+        if spectrum.is_empty() {
+            return Err(io::Error::other("Reader closed during scan averaging"));
+        }
+        let spectrum = RawSpectrum::new(spectrum);
+        if !spectrum.check() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid averaged spectrum"));
+        }
+        let centroids = (!centroids.is_empty()).then(|| RawSpectrum::new(centroids));
+        let extended = (!extended.is_empty()).then(|| ExtendedSpectrumData::new(extended));
+        Ok(AveragedSpectrum {
+            spectrum,
+            centroids,
+            extended,
+            scans_combined: scans_combined as usize,
+        })
+    }
+}
+
+/// An entry of the instrument's error log
+#[derive(Debug, Clone, PartialEq)]
+pub struct ErrorLogEntry {
+    /// The retention time of the entry, in minutes
+    pub time: f64,
+    pub message: String,
+}
+
+impl RawFileReader {
+    /// The number of tune data records in the file
+    pub fn tune_data_count(&self) -> usize {
+        self.validate_impl();
+        let count_fn = export!(self.context, "GetTuneDataCount", fn(*mut c_void) -> i32);
+        count_fn(self.raw_file_reader).max(0) as usize
+    }
+
+    /// The `index`-th tune data record, describing how the instrument was tuned, as
+    /// label/value pairs. Labels are as stored, so section headers and trailing colons
+    /// are kept. `None` when `index` is out of range.
+    pub fn tune_data(&self, index: usize) -> Option<TrailerValues> {
+        self.validate_impl();
+        let tune_fn = export!(self.context, "GetTuneData", fn(*mut c_void, i32) -> RawVec<u8>);
+        let buf = tune_fn(self.raw_file_reader, i32::try_from(index).ok()?);
+        (!buf.is_empty() && root::<TrailerValuesT>(&buf).is_ok()).then(|| TrailerValues::new(buf))
+    }
+
+    /// The instrument's error log: the messages it recorded during the run
+    pub fn error_log(&self) -> io::Result<Vec<ErrorLogEntry>> {
+        self.validate_impl();
+        let log_fn = export!(self.context, "GetErrorLog", fn(*mut c_void) -> RawVec<u8>);
+        let buf = log_fn(self.raw_file_reader);
+        if buf.is_empty() {
+            return Err(io::Error::other("Failed to read the error log"));
+        }
+        let log = root::<ErrorLogT>(&buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        Ok(log
+            .entries()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|entry| ErrorLogEntry {
+                        time: entry.time(),
+                        message: entry.message().unwrap_or_default().to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Every field of the sample information as label/value pairs: those
+    /// [`FileDescription`] carries and also `SampleType`, `Barcode`, `BarcodeStatus`,
+    /// `CalibrationLevel`, `CalibrationFile`, `InstrumentMethodFile`,
+    /// `ProcessingMethodFile`, `RawFileName`, `Path`, `RowNumber`, `InjectionVolume`,
+    /// `SampleVolume`, `SampleWeight`, `DilutionFactor`, `IstdAmount` and each user text
+    /// column as `UserText[i]`. Numbers are formatted in the invariant culture.
+    pub fn sample_information(&self) -> io::Result<TrailerValues> {
+        self.validate_impl();
+        let info_fn = export!(self.context, "GetSampleInformation", fn(*mut c_void) -> RawVec<u8>);
+        let buf = info_fn(self.raw_file_reader);
+        if buf.is_empty() || root::<TrailerValuesT>(&buf).is_err() {
+            return Err(io::Error::other("Failed to read the sample information"));
+        }
+        Ok(TrailerValues::new(buf))
+    }
+}
 
 #[cfg(test)]
 mod test {

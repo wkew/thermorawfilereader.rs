@@ -31,6 +31,8 @@ pub use crate::wrap::{
     InstrumentMethod, InstrumentModel, RawFileReader, RawFileReaderError, RawFileReaderIntoIter,
     RawFileReaderIter, RawSpectrum, SpectrumData, Acquisition, ExtendedSpectrumData,
     StatusLogCollection, StatusLog, TrailerValue, TrailerValues, OwnedSpectrumData,
+    Chromatogram, ChromatogramRequest, ChromatogramTrace, Chromatograms, MassTolerance,
+    AverageRequest, AveragedSpectrum, ScanSelection, ErrorLogEntry,
 };
 pub use constants::{IonizationMode, MassAnalyzer, TraceType, MSOrder};
 
