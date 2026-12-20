@@ -1,6 +1,6 @@
-0000f8af72feed87f50f2a11cc0a0862 *dotnetrawfilereader-sys/lib/librawfilereader.pdb
 028ce228d98a9cde1f22be7cbbeb304f *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.BackgroundSubtraction.xml
 0970b6b64073303ee2495d38a1965d8c *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.RawFileReader.dll
+0d23fe1aa10d0c77f93ea99294350da0 *dotnetrawfilereader-sys/lib/librawfilereader.pdb
 19750e4abeae11eda7abe8e454cd8bf5 *dotnetrawfilereader-sys/lib/librawfilereader.deps.json
 353acef37791af8921b61b25141ee950 *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.MassPrecisionEstimator.dll
 3fb8e870ed47ef28bd43c2c63b233137 *dotnetrawfilereader-sys/lib/OpenMcdf.Extensions.dll
@@ -10,6 +10,6 @@ a8951ef9e660ab9835159ded989c436c *dotnetrawfilereader-sys/lib/ThermoFisher.Commo
 d0dddb96d8e0af6959cf977c9e2cc694 *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.MassPrecisionEstimator.xml
 d116162edef21d2500f7a1a81c2c3eac *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.RawFileReader.xml
 dac58a911bded9d7638473f5a42c6ca0 *dotnetrawfilereader-sys/lib/ThermoFisher.CommonCore.Data.xml
+e47268c98be9d8c3b8ffb2fb9306cfbd *dotnetrawfilereader-sys/lib/librawfilereader.dll
 eb68de21921ef2c78393ae6d0fc781ff *dotnetrawfilereader-sys/lib/librawfilereader.runtimeconfig.json
 ed31c780336d923ad73552a90ef651e9 *dotnetrawfilereader-sys/lib/OpenMcdf.dll
-f47cfe00b884ba5492a57567b5be3a2f *dotnetrawfilereader-sys/lib/librawfilereader.dll
