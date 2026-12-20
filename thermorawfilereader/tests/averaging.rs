@@ -36,7 +36,9 @@ fn averaging_one_scan_returns_that_scan() -> io::Result<()> {
     assert_eq!(a.intensity(), b.intensity());
 
     let centroids = averaged.centroids.unwrap();
-    let stored = reader.get_spectrum_data(scans[0] as usize - 1, true).unwrap();
+    let stored = reader
+        .get_spectrum_data(scans[0] as usize - 1, true)
+        .unwrap();
     assert_eq!(centroids.data().unwrap().mz(), stored.mz());
     assert_eq!(centroids.data().unwrap().intensity(), stored.intensity());
     let extended = averaged.extended.unwrap();
@@ -116,5 +118,74 @@ fn bad_requests_return_errors_and_leave_the_reader_usable() -> io::Result<()> {
         assert!(!error.to_string().is_empty());
     }
     assert!(reader.get(0).is_some());
+    Ok(())
+}
+
+const EXCEPTION: u8 = 8;
+const REFERENCE: u8 = 16;
+
+#[test]
+fn single_scan_averages_carry_flags_that_match_excluding_reference_peaks() -> io::Result<()> {
+    let reader = RawFileReader::open(FIXTURE)?;
+    let (_, scans) = ms1_scans(&reader);
+    let request = AverageRequest::scans(vec![scans[0]]);
+    let with = reader.average_spectra(&request)?;
+    let without = reader.average_spectra(&request.with_reference_peaks(false))?;
+
+    let stored = reader
+        .get_extended_spectrum_data(scans[0] as usize - 1, false)
+        .unwrap();
+    let flags = with.extended.unwrap().flags().unwrap().to_vec();
+    assert_eq!(flags, stored.flags().unwrap());
+    let keep: Vec<bool> = flags
+        .iter()
+        .map(|f| f & (EXCEPTION | REFERENCE) == 0)
+        .collect();
+    assert!(keep.iter().any(|k| !k), "the fixture has flagged peaks");
+
+    let centroids = with.centroids.unwrap();
+    let data = centroids.data().unwrap();
+    let mz: Vec<f64> = data
+        .mz()
+        .iter()
+        .zip(&keep)
+        .filter(|(_, k)| **k)
+        .map(|(v, _)| *v)
+        .collect();
+    let intensity: Vec<f32> = data
+        .intensity()
+        .iter()
+        .zip(&keep)
+        .filter(|(_, k)| **k)
+        .map(|(v, _)| *v)
+        .collect();
+    let excluded = without.centroids.unwrap();
+    let excluded = excluded.data().unwrap();
+    assert_eq!(mz, excluded.mz().to_vec());
+    assert_eq!(intensity, excluded.intensity().to_vec());
+    let excluded_flags = without.extended.unwrap().flags().unwrap().to_vec();
+    assert!(excluded_flags
+        .iter()
+        .all(|f| f & (EXCEPTION | REFERENCE) == 0));
+    Ok(())
+}
+
+#[test]
+fn multi_scan_averages_have_no_flags() -> io::Result<()> {
+    // CommonCore's averager returns every flag as 0, so they are left out rather than
+    // reported as unflagged. Excluding reference peaks also changes how peaks merge, so
+    // only a second average with reference peaks excluded gives that result.
+    let reader = RawFileReader::open(FIXTURE)?;
+    let (filter, scans) = ms1_scans(&reader);
+    let request = AverageRequest::scan_range(1, reader.len() as i32)
+        .with_filter(&filter)
+        .with_tolerance(MassTolerance::Ppm(5.0));
+    for request in [request.clone(), request.with_reference_peaks(false)] {
+        let averaged = reader.average_spectra(&request)?;
+        assert_eq!(averaged.scans_combined, scans.len());
+        let extended = averaged.extended.unwrap();
+        assert!(extended.noise().is_some());
+        assert!(extended.flags().is_none());
+    }
     Ok(())
 }
