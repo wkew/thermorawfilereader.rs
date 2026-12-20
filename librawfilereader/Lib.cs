@@ -978,6 +978,11 @@ namespace librawfilereader
                 resolutionsOffset = builder.EndVector();
             }
 
+            VectorOffset? flagsOffset = null;
+            if (peakData.Flags != null) {
+                flagsOffset = ExtendedSpectrumDataT.CreateFlagsVector(builder, Array.ConvertAll(peakData.Flags, flag => (byte)flag));
+            }
+
             VectorOffset? noiseBaselineOffset = null;
             VectorOffset? noiseMzOffset = null;
             VectorOffset? sampledNoiseOffset = null;
@@ -1010,6 +1015,7 @@ namespace librawfilereader
             if (massOffset.HasValue) ExtendedSpectrumDataT.AddMass(builder, massOffset.Value);
             if (chargeOffset.HasValue) ExtendedSpectrumDataT.AddCharge(builder, chargeOffset.Value);
             if (resolutionsOffset.HasValue) ExtendedSpectrumDataT.AddResolution(builder, resolutionsOffset.Value);
+            if (flagsOffset.HasValue) ExtendedSpectrumDataT.AddFlags(builder, flagsOffset.Value);
 
             if (includeSampledNoise) {
                 if (noiseBaselineOffset.HasValue)
@@ -1191,7 +1197,8 @@ namespace librawfilereader
         /// Average scans with CommonCore's <c>AverageScans</c>, <c>AverageScansInScanRange</c> or
         /// <c>AverageScansInTimeRange</c>. Returns a <c>SpectrumDescription</c> message for the averaged
         /// scan and, when it has a centroid stream, a <c>SpectrumDescription</c> message of the centroids
-        /// with an <c>ExtendedSpectrumDataT</c> message of their noise, baseline, charge and resolution.
+        /// with an <c>ExtendedSpectrumDataT</c> message of their noise, baseline, charge and resolution,
+        /// and their flags when the average is one stored scan.
         /// </summary>
         public (ByteBuffer, ByteBuffer, ByteBuffer, int) AverageSpectra(AverageRequestT request)
         {
@@ -1256,7 +1263,9 @@ namespace librawfilereader
             {
                 var stream = scan.CentroidScan;
                 centroids = AveragedDescription(scan, filter, stream.Masses, stream.Intensities, SpectrumMode.Centroid);
-                extended = CentroidExtendedData(stream);
+                // The averager returns every flag of a combined scan as 0, so flags are kept only
+                // when CommonCore returns one stored scan as it is.
+                extended = CentroidExtendedData(stream, scan.ScansCombined <= 1);
             }
             // CommonCore reports 0 when a single scan is returned as it is
             return (spectrum, centroids, extended, Math.Max(scan.ScansCombined, 1));
@@ -1294,7 +1303,7 @@ namespace librawfilereader
             return builder.DataBuffer;
         }
 
-        static ByteBuffer CentroidExtendedData(CentroidStream stream)
+        static ByteBuffer CentroidExtendedData(CentroidStream stream, bool includeFlags)
         {
             var builder = new FlatBufferBuilder(stream.Length * 24 + 256);
             VectorOffset? Floats(double[] values, Func<FlatBufferBuilder, float[], VectorOffset> create) =>
@@ -1304,6 +1313,7 @@ namespace librawfilereader
             var baseline = Floats(stream.Baselines, ExtendedSpectrumDataT.CreateBaselineVectorBlock);
             var charge = Floats(stream.Charges, ExtendedSpectrumDataT.CreateChargeVectorBlock);
             var resolution = Floats(stream.Resolutions, ExtendedSpectrumDataT.CreateResolutionVectorBlock);
+            var flags = !includeFlags || stream.Flags == null ? (VectorOffset?)null : ExtendedSpectrumDataT.CreateFlagsVector(builder, Array.ConvertAll(stream.Flags, flag => (byte)flag));
 
             ExtendedSpectrumDataT.StartExtendedSpectrumDataT(builder);
             if (mass.HasValue) ExtendedSpectrumDataT.AddMass(builder, mass.Value);
@@ -1311,6 +1321,7 @@ namespace librawfilereader
             if (baseline.HasValue) ExtendedSpectrumDataT.AddBaseline(builder, baseline.Value);
             if (charge.HasValue) ExtendedSpectrumDataT.AddCharge(builder, charge.Value);
             if (resolution.HasValue) ExtendedSpectrumDataT.AddResolution(builder, resolution.Value);
+            if (flags.HasValue) ExtendedSpectrumDataT.AddFlags(builder, flags.Value);
             var offset = ExtendedSpectrumDataT.EndExtendedSpectrumDataT(builder);
             builder.Finish(offset.Value);
             return builder.DataBuffer;
